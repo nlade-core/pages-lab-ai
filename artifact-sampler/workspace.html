@@ -1,0 +1,1115 @@
+<title>Workspace v1</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one shared board (four columns, drawn from the db) on the left; Claude's chat and the attributed activity on the right. Every change, human or Claude, goes through one ops layer. */
+:root {
+  --bg: #e9ecef; --surface: #ffffff; --sunk: #f3f5f7; --ink: #161a1f; --muted: #5a6470; --line: #d2d8de;
+  --you: #1d5f8c; --claude: #b85a2b; --ghost: #b85a2b; --on-accent: #ffffff; --ok: #237a4b; --bad: #b3372f; --warn: #9a6b0c;
+  --font-display: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1114; --surface: #161a1f; --sunk: #12151a; --ink: #e4e8ec; --muted: #97a1ab; --line: #2a3139;
+  --you: #6fb2e3; --claude: #ec9466; --ghost: #ec9466; --on-accent: #0e1114; --ok: #5cc98f; --bad: #f27a70; --warn: #e0b45a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1114; --surface: #161a1f; --sunk: #12151a; --ink: #e4e8ec; --muted: #97a1ab; --line: #2a3139;
+  --you: #6fb2e3; --claude: #ec9466; --ghost: #ec9466; --on-accent: #0e1114; --ok: #5cc98f; --bad: #f27a70; --warn: #e0b45a; color-scheme: dark }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-body); }
+p { margin: 0; }
+.app { height: 100%; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; padding-block: 14px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+h1 { font: 700 1.45rem/1 var(--font-display); margin: 0; letter-spacing: -0.01em; }
+h1 small { font: 500 0.7rem var(--font-mono); color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-left: 6px; vertical-align: middle; }
+.spacer { flex: 1; }
+.here { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.8rem; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 9px 2px 6px; max-width: 220px; }
+.chip .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--you); }
+.chip.claude .dot { background: var(--claude); }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lamps { font: 500 0.7rem var(--font-mono); color: var(--muted); display: flex; gap: 10px; text-transform: uppercase; letter-spacing: .05em; }
+.lamps [data-s="live"] { color: var(--ok); } .lamps [data-s="off"] { color: var(--bad); }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); gap: 12px; min-height: 0; }
+@media (max-width: 900px) { .app { height: auto; } .main { grid-template-columns: minmax(0, 1fr); } .side { height: 70vh; } }
+
+/* board */
+.boardwrap { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; min-height: 0; }
+.sheetbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 7px 10px; font-size: 0.82rem; }
+.sheetbar b { font: 600 0.78rem var(--font-display); text-transform: uppercase; letter-spacing: .06em; color: var(--ok); }
+.sheetbar input { flex: 1 1 220px; min-width: 0; font-size: 0.8rem; padding: 5px 8px; }
+.sheetbar button { padding: 4px 10px; }
+.sheetbar .st { color: var(--muted); flex: 1 1 100%; overflow-wrap: anywhere; }
+.sheetbar .st.bad { color: var(--bad); }
+.sheetbar details { flex: 1 1 100%; color: var(--muted); font-size: 0.76rem; }
+.sheetbar details summary { cursor: pointer; }
+.badge.sheet { background: transparent; color: var(--ok); border: 1px solid var(--ok); }
+.sugbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border: 1px dashed var(--ghost); background: color-mix(in srgb, var(--ghost) 8%, var(--surface)); border-radius: 10px; padding: 8px 12px; }
+.sugbar b { color: var(--claude); }
+.sugbar .sgrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex: 1 1 100%; min-width: 0; }
+.sugbar .sgrow + .sgrow { border-top: 1px dashed color-mix(in srgb, var(--ghost) 40%, transparent); padding-top: 6px; }
+.sugbar .list { font-size: 0.82rem; color: var(--muted); flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.board { position: relative; display: grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: 10px; min-height: 0; overflow: auto; align-items: start; }
+@media (max-width: 900px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .board { grid-template-columns: minmax(0, 1fr); } }
+.col { background: var(--sunk); border: 1px solid var(--line); border-radius: 12px; padding: 8px; display: grid; gap: 8px; align-content: start; min-height: 120px; }
+.col.over { outline: 2px dashed var(--you); outline-offset: -3px; }
+.col h2 { font: 600 0.82rem var(--font-display); margin: 2px 4px; display: flex; justify-content: space-between; text-transform: uppercase; letter-spacing: .06em; }
+.col h2 span { font: 500 0.72rem var(--font-mono); color: var(--muted); }
+.cards { display: grid; gap: 7px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; display: grid; gap: 4px; cursor: grab; position: relative; }
+.card.by-claude { box-shadow: inset 3px 0 0 var(--claude); }
+.card.by-human { box-shadow: inset 3px 0 0 var(--you); }
+.card.pending { opacity: .75; }
+.card.locked { outline: 2px solid var(--claude); outline-offset: 1px; }
+.card .t { font-weight: 600; overflow-wrap: anywhere; }
+.card .b { color: var(--muted); font-size: 0.84rem; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.card .m { font: 0.68rem var(--font-mono); color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.card .tools { display: flex; gap: 2px; margin-left: auto; }
+.card .tools button { font-size: 0.72rem; padding: 1px 6px; border-color: transparent; background: transparent; color: var(--muted); }
+.card .tools button:hover { border-color: var(--line); color: var(--ink); }
+.badge { font: 500 0.66rem var(--font-mono); border-radius: 4px; padding: 0 5px; background: var(--claude); color: var(--on-accent); }
+.badge.ghost { background: transparent; color: var(--ghost); border: 1px dashed var(--ghost); }
+.card.ghost { border: 1.5px dashed var(--ghost); background: color-mix(in srgb, var(--ghost) 6%, var(--surface)); cursor: default; }
+.card.will-move, .card.will-delete { opacity: .55; }
+.card.will-delete .t { text-decoration: line-through; }
+.diff { font-size: 0.8rem; border-top: 1px dashed var(--ghost); padding-top: 4px; color: var(--ink); overflow-wrap: anywhere; }
+.diff i { color: var(--ghost); font-style: normal; font-family: var(--font-mono); font-size: 0.7rem; }
+.edit { display: grid; gap: 6px; }
+.edit input, .edit textarea { width: 100%; box-sizing: border-box; }
+.edit .row { display: flex; gap: 6px; justify-content: flex-end; }
+.addcard { display: flex; gap: 6px; }
+.addcard input { flex: 1; min-width: 0; font-size: 0.84rem; padding: 6px 8px; }
+.addcard button { padding: 5px 9px; }
+.empty { color: var(--muted); font-size: 0.82rem; border: 1px dashed var(--line); border-radius: 9px; padding: 10px; text-align: center; }
+.cursor { position: absolute; pointer-events: none; z-index: 5; transform: translate(-2px, -2px); font: 500 0.68rem var(--font-body); }
+.cursor .p { width: 10px; height: 10px; border-radius: 50% 0 50% 50%; transform: rotate(-90deg); }
+.cursor .n { margin-left: 10px; padding: 1px 6px; border-radius: 5px; color: #fff; white-space: nowrap; }
+
+input, textarea, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+button { font: 600 0.82rem var(--font-body); border-radius: 8px; padding: 6px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--you); border-color: var(--you); color: var(--on-accent); }
+button.claude { background: var(--claude); border-color: var(--claude); color: var(--on-accent); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface); color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--claude); color: var(--on-accent); }
+
+/* side */
+.side { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; overflow: hidden; }
+.sidehead { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--sunk); }
+.status { font-size: 0.8rem; color: var(--muted); flex: 1 1 100%; overflow-wrap: anywhere; }
+.status.working { color: var(--claude); }
+.log { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 92%; padding: 8px 11px; border-radius: 11px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; }
+.msg.user { align-self: flex-end; background: var(--you); color: var(--on-accent); border-bottom-right-radius: 3px; }
+.msg.bot { align-self: flex-start; background: var(--sunk); border: 1px solid var(--line); border-bottom-left-radius: 3px; }
+.msg.err { color: var(--bad); }
+.ev { align-self: stretch; font: 0.72rem/1.4 var(--font-mono); color: var(--muted); overflow-wrap: anywhere; padding-left: 8px; border-left: 2px solid var(--you); }
+.ev.c { border-left-color: var(--claude); }
+.ev.undone { text-decoration: line-through; opacity: .6; }
+.hello { color: var(--muted); font-size: 0.86rem; display: grid; gap: 8px; }
+.sugg { display: flex; flex-wrap: wrap; gap: 5px; }
+.sugg button { font: 0.78rem var(--font-body); padding: 4px 9px; border-radius: 999px; }
+form.say { display: flex; gap: 6px; padding: 9px; border-top: 1px solid var(--line); background: var(--sunk); }
+form.say textarea { flex: 1; min-width: 0; resize: none; min-height: 40px; max-height: 120px; box-sizing: border-box; font-size: 0.9rem; }
+details.diag { font-size: 0.8rem; color: var(--muted); }
+details.diag summary { cursor: pointer; }
+details.diag pre { font: 0.7rem/1.4 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--ink); }
+.toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 9px; padding: 8px 14px; font-size: 0.85rem; z-index: 20; max-width: min(90vw, 520px); }
+@media (prefers-reduced-motion: no-preference) { .card { transition: box-shadow .2s, opacity .2s; } }
+</style>
+
+<div class="app">
+  <header>
+    <h1>Workspace <small>v1</small></h1>
+    <div class="here" id="here" aria-label="Who is here"></div>
+    <div class="spacer"></div>
+    <div class="lamps"><span id="l-db" data-s="wait">board · checking</span><span id="l-room" data-s="wait">room · checking</span><span id="l-ai" data-s="wait">claude · checking</span></div>
+  </header>
+  <div class="main">
+    <section class="boardwrap" aria-label="Board">
+      <div class="sheetbar" id="sheetbar">
+        <b>Sheet</b>
+        <input id="sheet-id" placeholder="Google Sheet URL or ID (tab “Tasks”: ID · Title · Notes · Status)" aria-label="Google Sheet URL or ID">
+        <button type="button" id="sheet-save">Connect</button>
+        <button type="button" id="sheet-pull" disabled>Pull rows</button>
+        <p class="st" id="sheet-st">Not connected.</p>
+        <details><summary>How write-back works</summary>
+          <p>Accepting a suggestion that touches a sheet-backed card re-reads that row first. If any cell it would write differs from the value last pulled, nothing is written and the suggestion is marked stale. Sheets has no conditional writes, so a hand edit made in the second between that re-read and the write is overwritten. Deletes and new cards stay on the board.</p>
+        </details>
+      </div>
+      <div class="sugbar" id="sugbar" hidden></div>
+      <div class="board" id="board"></div>
+    </section>
+    <section class="side" aria-label="Claude">
+      <div class="sidehead">
+        <div class="seg" role="group" aria-label="How Claude changes the board">
+          <button type="button" id="m-direct" aria-pressed="true">Direct</button>
+          <button type="button" id="m-suggest" aria-pressed="false">Suggest</button>
+        </div>
+        <button type="button" id="undo-me" title="Undo your last change">Undo mine</button>
+        <button type="button" id="undo-ai" title="Undo Claude's last change">Undo Claude's</button>
+        <p class="status" id="status">Claude is idle.</p>
+      </div>
+      <div class="log" id="log">
+        <div class="hello" id="hello">
+          <p>Ask Claude to work on the board. Direct mode applies small edits straight away; deletions and big batches wait for your OK. Suggest mode shows every change as a dashed ghost first.</p>
+          <div class="sugg" id="sugg"></div>
+          <details class="diag" id="diag"><summary>Diagnostics</summary>
+            <p>Runs scripted scenarios against the ops layer with test cards, then removes them.</p>
+            <p><button type="button" id="selftest">Run self-test</button></p>
+            <pre id="testout">Not run.</pre>
+          </details>
+        </div>
+      </div>
+      <form class="say" id="sayf">
+        <textarea id="in" rows="1" placeholder="e.g. split “Launch plan” into three tasks in Backlog" aria-label="Message to Claude"></textarea>
+        <button class="primary" type="submit" id="send">Send</button>
+        <button type="button" id="stop" hidden>Stop</button>
+      </form>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var COLS = [{ id: "backlog", name: "Backlog" }, { id: "doing", name: "Doing" }, { id: "review", name: "Review" }, { id: "done", name: "Done" }];
+  var COLNAME = {}; COLS.forEach(function (c) { COLNAME[c.id] = c.name; });
+  var TAB = Math.random().toString(36).slice(2, 10);
+  var room = null, user = null, sample = null, myId = null, myColor = "#1d5f8c";
+  var server = new Map();   // id -> card as the store last delivered it (copied, never frozen)
+  var overlay = new Map();  // id -> optimistic card not yet confirmed
+  var events = [];          // newest first
+  var suggestions = [];     // pending, from the store
+  var loaded = false, eventsLoaded = false, seenEvents = new Set();
+  var mode = "direct";
+  try { mode = localStorage.getItem("ws-mode") === "suggest" ? "suggest" : "direct"; } catch (e) {}
+  var editing = null;       // {id, title, body, field}
+  var turn = null;          // the Claude turn in progress
+  var lastTurnAt = 0;       // events after this are "since your last turn"
+  var peers = [];
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function err(code, message) { var e = new Error(message); e.code = code; return e; }
+  function errText(e) { return e ? (e.message || e.code || String(e)) : "failed"; }
+  function useCap(n) { try { if (window.claude && typeof window.claude.use === "function") return Promise.resolve(window.claude.use(n)).catch(function () { return null; }); } catch (e) {} return Promise.resolve(null); }
+  function lamp(id, s, t) { $(id).dataset.s = s; $(id).textContent = t; }
+  var toastT = null;
+  function toast(t) { $("toast").textContent = t; $("toast").hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { $("toast").hidden = true; }, 3800); }
+  function newId(p) { return (p || "c") + "-" + Math.random().toString(36).slice(2, 7); }
+  function clip(s, n) { s = String(s == null ? "" : s); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  function copy(o) { return o ? JSON.parse(JSON.stringify(o)) : o; }
+
+  /* ================= store seam =================
+     The ONLY place that touches the platform db. Everything else calls store.*, so a
+     self-host port (server op log + MCP) swaps this object and nothing else.
+     Paths are "collection/doc". Snapshots keep the db shape: get() -> {exists, data()},
+     list()/watch() -> {docs: [{id, data()}], metadata}. */
+  var store = (function () {
+    var raw = null;
+    function need() { if (!raw) throw err("unavailable", "The board isn't available here."); return raw; }
+    return {
+      attach: function (db) { raw = db || null; },
+      ok: function () { return !!raw; },
+      get: function (path) { return need().doc(path).get(); },
+      set: function (path, data) { return need().doc(path).set(data); },
+      update: function (path, data) { return need().doc(path).update(data); },
+      del: function (path) { return need().doc(path).delete(); },
+      acquire: function (path, opts) { return need().doc(path).acquire(opts); },   // lease: {holder, ttlMs, data} -> {acquired}
+      list: function (coll) { return need().collection(coll).get(); },
+      // q: {where: [field, op, value], orderBy: [field, dir], limit: n} — all optional
+      watch: function (coll, q, onNext, onErr) {
+        var c = need().collection(coll);
+        q = q || {};
+        if (q.where) c = c.where(q.where[0], q.where[1], q.where[2]);
+        if (q.orderBy) c = c.orderBy(q.orderBy[0], q.orderBy[1]);
+        if (q.limit) c = c.limit(q.limit);
+        return c.onSnapshot(onNext, onErr);
+      }
+    };
+  })();
+
+  /* ================= state ================= */
+  function view() {
+    var m = new Map(server);
+    overlay.forEach(function (c, id) {
+      var s = m.get(id);
+      if (!s || (s.rev || 0) < c.rev) m.set(id, c); else overlay.delete(id);
+    });
+    return m;
+  }
+  function pick(c) { var o = { title: c.title, body: c.body || "", col: c.col, pos: c.pos, deleted: !!c.deleted, rev: c.rev || 0 }; if (c.src) o.src = copy(c.src); return o; }
+  function colCards(st, col, skip) {
+    var out = []; st.forEach(function (c) { if (c.col === col && !c.deleted && c.id !== skip) out.push(c); });
+    return out.sort(function (a, b) { return a.pos - b.pos; });
+  }
+  function posAt(st, col, index, self) {
+    var list = colCards(st, col, self);
+    var i = index == null ? list.length : Math.max(0, Math.min(list.length, Math.floor(index)));
+    var a = list[i - 1], b = list[i];
+    if (!a && !b) return 1000;
+    if (!b) return a.pos + 1000;
+    if (!a) return b.pos - 1000;
+    return (a.pos + b.pos) / 2;
+  }
+  function resolveCol(v) {
+    var k = String(v == null ? "" : v).trim().toLowerCase();
+    for (var i = 0; i < COLS.length; i++) if (COLS[i].id === k || COLS[i].name.toLowerCase() === k) return COLS[i].id;
+    throw err("invalid", "Unknown column “" + clip(v, 30) + "”. Use one of: " + COLS.map(function (c) { return c.id; }).join(", ") + ".");
+  }
+  function resolveId(st, v) {
+    var k = String(v == null ? "" : v).trim();
+    var c = st.get(k); if (c && !c.deleted) return k;
+    var low = k.toLowerCase(), hits = [];
+    st.forEach(function (x) { if (!x.deleted && String(x.title).toLowerCase() === low) hits.push(x.id); });
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) throw err("invalid", "Several cards are called “" + clip(k, 40) + "”; use the id.");
+    throw err("not_found", "No card “" + clip(k, 40) + "”.");
+  }
+  function cleanTitle(t) { t = String(t == null ? "" : t).replace(/\s+/g, " ").trim(); if (!t) throw err("invalid", "A card needs a title."); if (t.length > 120) throw err("invalid", "Titles are at most 120 characters."); return t; }
+  function cleanBody(b) { b = String(b == null ? "" : b); if (b.length > 2000) throw err("invalid", "Card text is at most 2000 characters."); return b; }
+
+  /* Normalise one op against a state: validates, resolves names, makes it absolute. */
+  function normOp(raw, st) {
+    if (!raw || typeof raw !== "object") throw err("invalid", "Each op must be an object.");
+    var op = String(raw.op || "").toLowerCase();
+    if (op === "create") {
+      var id = raw.id ? String(raw.id) : newId();
+      if (!/^[a-z0-9-]{3,24}$/.test(id)) throw err("invalid", "Bad card id.");
+      if (st.has(id)) throw err("invalid", "Card " + id + " already exists.");
+      var o = { op: "create", id: id, title: cleanTitle(raw.title), body: cleanBody(raw.body), col: resolveCol(raw.col || "backlog") };
+      if (raw.index != null) o.index = Math.max(0, Math.floor(Number(raw.index) || 0));
+      return o;
+    }
+    if (op === "update" || op === "move" || op === "delete") {
+      var cid = resolveId(st, raw.id);
+      if (op === "delete") return { op: "delete", id: cid };
+      if (op === "move") { var m = { op: "move", id: cid, col: resolveCol(raw.col) }; if (raw.index != null) m.index = Math.max(0, Math.floor(Number(raw.index) || 0)); return m; }
+      var u = { op: "update", id: cid };
+      if (raw.title != null) u.title = cleanTitle(raw.title);
+      if (raw.body != null) u.body = cleanBody(raw.body);
+      if (u.title == null && u.body == null) throw err("invalid", "update needs a title or a body.");
+      return u;
+    }
+    throw err("invalid", "Unknown op “" + clip(op, 20) + "”. Use create, update, move or delete.");
+  }
+
+  /* Apply ops in order to a copy of a state. Returns per-card changes (first before, last after). */
+  function simulate(rawOps, base) {
+    var st = new Map(base), ch = new Map(), norm = [];
+    rawOps.forEach(function (raw) {
+      var op = normOp(raw, st); norm.push(op);
+      var cur = op.op === "create" ? null : st.get(op.id), next;
+      if (op.op === "create") next = { id: op.id, title: op.title, body: op.body, col: op.col, pos: posAt(st, op.col, op.index, op.id), deleted: false, rev: 0 };
+      else if (op.op === "update") next = Object.assign({}, cur, { title: op.title != null ? op.title : cur.title, body: op.body != null ? op.body : cur.body });
+      else if (op.op === "move") {
+        var curIdx = colCards(st, cur.col).findIndex(function (x) { return x.id === cur.id; });
+        if (op.col === cur.col && (op.index == null || op.index === curIdx)) next = cur;
+        else next = Object.assign({}, cur, { col: op.col, pos: posAt(st, op.col, op.index, cur.id) });
+      } else next = Object.assign({}, cur, { deleted: true });
+      if (next === cur || (cur && next.title === cur.title && next.body === cur.body && next.col === cur.col && next.pos === cur.pos && next.deleted === cur.deleted)) return;
+      var prev = ch.get(op.id);
+      var entry = prev || { target: op.id, before: cur ? pick(cur) : null, baseRev: cur ? (cur.rev || 0) : 0 };
+      st.set(op.id, next);
+      entry.after = pick(next); entry.after.rev = entry.baseRev + 1;
+      ch.set(op.id, entry);
+    });
+    return { changes: Array.from(ch.values()), state: st, ops: norm };
+  }
+
+  /* ================= writes ================= */
+  var writeQ = Promise.resolve();
+  function serial(q, fn) { var p = q.then(fn, fn); return { p: p, q: p.catch(function () {}) }; }
+  function enqueueWrite(fn) { var r = serial(writeQ, fn); writeQ = r.q; return r.p; }
+  var toolQ = Promise.resolve();
+  function enqueueTool(fn) { var r = serial(toolQ, fn); toolQ = r.q; return r.p; }
+
+  function holderOf(actor) { return (actor.kind === "claude" ? "claude:" : "you:") + TAB; }
+  function claudeOn(id) {
+    if (turn && turn.card === id) return true;
+    return peers.some(function (p) { return !p.sameTab && p.presence && p.presence.ai && p.presence.ai.card === id; });
+  }
+  async function lease(id, actor) {
+    var deadline = Date.now() + (actor.kind === "claude" ? 2600 : 1200);
+    for (;;) {
+      var r = await store.acquire("locks/" + id, { holder: holderOf(actor), ttlMs: actor.kind === "claude" ? 30000 : 1500, data: { card: id } });
+      if (r && r.acquired) { if (actor.turn) actor.turn.leases.add(id); return r; }
+      if (Date.now() > deadline) throw err("busy", actor.kind === "claude" ? "Someone else is editing card " + id + " right now. Read it again and retry shortly." : (claudeOn(id) ? "Claude is editing this card. Try again when it's done." : "Someone else is editing this card. Try again in a moment."));
+      await sleep(350);
+    }
+  }
+  function release(ids) {
+    return Promise.all(Array.from(ids).map(function (id) {
+      return store.acquire("locks/" + id, { holder: holderOf({ kind: "claude" }), ttlMs: 1000 }).catch(function () {});
+    }));
+  }
+  function cardDoc(id, a, actor) {
+    var d = { title: a.title, body: a.body || "", col: a.col, pos: a.pos, deleted: !!a.deleted, rev: a.rev, actor: actor.kind, by: actor.by || null, at: Date.now() }; if (a.src) d.src = copy(a.src); return d;
+  }
+  function evId() { return "e-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6); }
+
+  /* The single commit path: optimistic local apply, then (serially) lease, rev check, write, event. */
+  function commit(actor, changes, meta) {
+    meta = meta || {};
+    if (!changes.length) return Promise.resolve({ ok: true, noop: true });
+    var now = Date.now();
+    changes.forEach(function (c) { overlay.set(c.target, Object.assign({ id: c.target, actor: actor.kind, by: actor.by || null, at: now, pending: true }, c.after)); });
+    render();
+    return enqueueWrite(async function () {
+      var written = [];
+      try {
+        for (var i = 0; i < changes.length; i++) await lease(changes[i].target, actor);
+        for (var j = 0; j < changes.length; j++) {
+          var c = changes[j], s = await store.get("cards/" + c.target);
+          var r = s.exists ? (s.data().rev || 0) : 0;
+          if (r !== c.baseRev) throw err("conflict", "Card " + c.target + " changed underneath (now rev " + r + ", expected " + c.baseRev + "). Read it again.");
+        }
+        for (var k = 0; k < changes.length; k++) { await store.set("cards/" + changes[k].target, cardDoc(changes[k].target, changes[k].after, actor)); written.push(changes[k]); }
+        var id = evId();
+        var ev = Object.assign({ actor: actor.kind, by: actor.by || null, op: meta.op || "edit", label: meta.label || "", targets: changes.map(function (c) { return c.target; }), changes: changes.map(function (c) { return { target: c.target, before: c.before, after: c.after }; }), at: Date.now(), undone: false }, meta.extra || {});
+        await store.set("events/" + id, ev);
+        return { ok: true, event: id, cards: changes.map(function (c) { return Object.assign({ id: c.target }, c.after); }) };
+      } catch (e) {
+        for (var w = written.length - 1; w >= 0; w--) {
+          var cw = written[w], back = cw.before ? Object.assign({}, cw.before) : Object.assign({}, cw.after, { deleted: true });
+          back.rev = cw.after.rev + 1;
+          try { await store.set("cards/" + cw.target, cardDoc(cw.target, back, actor)); } catch (e2) {}
+        }
+        changes.forEach(function (c) { var o = overlay.get(c.target); if (o && o.rev === c.after.rev) overlay.delete(c.target); });
+        render();
+        throw e;
+      }
+    });
+  }
+
+  function humanActor() { return { kind: "human", by: myId }; }
+  function humanOps(ops, label) {
+    if (!store.ok()) return Promise.reject(err("unavailable", "The board isn't available here."));
+    var r;
+    try { r = simulate(ops, view()); } catch (e) { toast(errText(e)); return Promise.reject(e); }
+    return commit(humanActor(), r.changes, { op: r.ops.length > 1 ? "batch" : r.ops[0].op, label: label || "" }).catch(function (e) { toast(errText(e)); throw e; });
+  }
+
+  /* ---------- undo (per actor) ---------- */
+  function undoLast(kind) {
+    var target = null;
+    for (var i = 0; i < events.length; i++) {
+      var e = events[i];
+      if (e.actor !== kind || e.undone || e.op === "undo" || e.op === "reject" || !e.changes || !e.changes.length) continue;
+      if (kind === "human" && e.by !== myId) continue;
+      target = e; break;
+    }
+    if (!target) return Promise.reject(err("nothing", kind === "claude" ? "Claude has no change left to undo." : "You have no change left to undo."));
+    var st = view(), inv = [];
+    try {
+      target.changes.slice().reverse().forEach(function (c) {
+        var cur = st.get(c.target);
+        if (!cur || (cur.rev || 0) !== c.after.rev) throw err("conflict", "“" + clip(cur ? cur.title : c.target, 40) + "” changed after that, so it can't be undone cleanly.");
+        var after = c.before ? Object.assign({}, c.before) : Object.assign(pick(cur), { deleted: true });
+        after.rev = c.after.rev + 1;
+        inv.push({ target: c.target, before: pick(cur), after: after, baseRev: c.after.rev });
+      });
+    } catch (e) { return Promise.reject(e); }
+    return commit(humanActor(), inv, { op: "undo", label: "undid " + (kind === "claude" ? "Claude's" : "their") + " " + describeShort(target), extra: { undoOf: target.id } })
+      .then(function (r) { return store.update("events/" + target.id, { undone: true }).then(function () { return r; }); });
+  }
+
+  /* ---------- suggestions ----------
+     EXTERNAL SUGGESTION SCHEMA (see artifact-sampler/WORKSPACE.md "Suggestion inbox").
+     Other agents (Claude Code sessions via Artifact write_db) write ONLY to suggestions/<id>;
+     cards/, events/, locks/ and config/ are written by this page alone, through commit().
+       suggestions/<id> = {
+         by:      string,                       // who proposed it, e.g. "claude-code:<session>"
+         source:  "claude-code" | "page",       // shown on every ghost and in the event log
+         at:      epoch ms,
+         status:  "pending",                    // the page moves it to accepted | rejected | stale
+         summary: string (<= 140 chars shown),
+         ops: [ {op:"create", id?, title, body?, col, index?}
+              | {op:"update", id, baseRev, title?, body?}
+              | {op:"move",   id, baseRev, col, index?}
+              | {op:"delete", id, baseRev} ]    // 1..25 ops; baseRev = the card's rev you read
+       }
+     Accept re-validates with normOp/simulate against the live board and refuses if any
+     baseRev no longer matches. Sheet-backed cards are also re-checked against the sheet. */
+  var SOURCES = { "claude-code": "Claude Code", "page": "Claude" };
+  function sourceOf(s) { return s && s.source != null ? s.source : "page"; }   // v0 rows had no source
+  function sourceName(s) { return SOURCES[sourceOf(s)] || "An agent"; }
+  function validateSuggestion(s) {
+    if (!s || typeof s !== "object") throw err("invalid", "Not a suggestion.");
+    var src = sourceOf(s);
+    if (!SOURCES[src]) throw err("invalid", "Unknown source “" + clip(src, 20) + "”.");
+    if (s.status !== "pending") throw err("invalid", "Suggestion is " + clip(s.status, 20) + ", not pending.");
+    if (!Array.isArray(s.ops) || !s.ops.length || s.ops.length > 25) throw err("invalid", "ops must be 1–25 entries.");
+    if (s.summary != null && typeof s.summary !== "string") throw err("invalid", "summary must be text.");
+    if (s.by != null && typeof s.by !== "string") throw err("invalid", "by must be text.");
+    s.ops.forEach(function (o) {
+      if (!o || typeof o !== "object" || typeof o.op !== "string") throw err("invalid", "Each op needs an op name.");
+      if (src !== "page" && o.op !== "create" && typeof o.baseRev !== "number") throw err("invalid", "Ops on existing cards must carry baseRev (the rev you read).");
+    });
+    return src;
+  }
+  function suggestionGhosts() {
+    var list = suggestions.slice();
+    if (turn && turn.suggested.length) list.push({ id: "draft", ops: turn.suggested, draft: true, status: "pending", source: "page" });
+    var base = view(), ghosts = { add: {}, card: {} }, stale = {};
+    list.forEach(function (s) {
+      var r, who = sourceName(s);
+      try { validateSuggestion(s); r = simulate(s.ops, base); } catch (e) { stale[s.id] = errText(e); return; }
+      r.changes.forEach(function (c) {
+        if (!c.before) { (ghosts.add[c.after.col] = ghosts.add[c.after.col] || []).push({ id: c.target, after: c.after, sid: s.id, who: who }); return; }
+        var g = ghosts.card[c.target] = ghosts.card[c.target] || { sid: s.id, who: who };
+        if (c.after.deleted) g.del = true;
+        if (c.after.col !== c.before.col) { g.to = c.after.col; (ghosts.add[c.after.col] = ghosts.add[c.after.col] || []).push({ id: c.target, after: c.after, sid: s.id, who: who, moved: true }); }
+        if (c.after.title !== c.before.title) g.title = c.after.title;
+        if (c.after.body !== c.before.body) g.body = c.after.body;
+      });
+    });
+    return { ghosts: ghosts, stale: stale };
+  }
+
+  /* ---------- Google Sheets source ----------
+     Sync runs in THIS PAGE through the viewer-side `mcp` capability (the viewer's own
+     Google Sheets connector). Layout: row 1 headers, then A=ID, B=Title, C=Notes, D=Status
+     (Backlog | Doing | Review | Done). Each sheet row maps to card "gs-<id>" whose src keeps
+     {sheet, tab, rowId, row, seen:{title, body, status}} — the values last read or written.
+     Write-back on accept: re-read the row, refuse (status "stale") if any cell we would write
+     differs from `seen` or the row moved, else write only the changed cells.
+     RACE WINDOW: Sheets has no conditional write. A hand edit landing between our re-read
+     (get_values) and our write (update_values) — one connector round trip, ~1 s — is
+     overwritten silently. Rows inserted or sorted in that gap can shift the target row. */
+  var SHEETS = "Google Sheets";
+  var mcp = null, sheetCfg = null;   // sheetCfg = {id, tab} from config/sheet
+  function cellStr(v) { return v == null ? "" : String(v); }
+  async function sheetRead(range) {
+    if (!mcp) throw err("unavailable", "Google Sheets isn't reachable from this view.");
+    var r = await mcp.callTool(SHEETS, "get_values", { spreadsheetId: sheetCfg.id, range: range }, { cache: false });
+    var p = r && r.payload;
+    if (p && typeof p === "object" && p.content && typeof p.content === "object" && !Array.isArray(p.content)) p = p.content;   // connector wraps as {content: {range, values}}
+    if (p && typeof p === "object" && Array.isArray(p.values)) return p.values;
+    if (p && typeof p === "object" && p.range && !p.values) return [];   // empty range: Sheets omits values
+    if (p && typeof p === "object" && Array.isArray(p.valueRanges)) return (p.valueRanges[0] && p.valueRanges[0].values) || [];
+    return [];
+  }
+  async function sheetWrite(row, cells) {   // cells: [title|null, body|null, status|null] for B:D
+    return mcp.callTool(SHEETS, "update_values", { spreadsheetId: sheetCfg.id, range: sheetCfg.tab + "!B" + row + ":D" + row, values: [cells] }, { cache: false });
+  }
+  function sheetErrText(e) {
+    var c = e && e.code;
+    if (c === "server_not_connected") return "Add Google Sheets in claude.ai Settings → Connectors.";
+    if (c === "needs_reauth") return "Reconnect Google Sheets in claude.ai Settings → Connectors.";
+    if (c === "not_in_manifest" || c === "approval_required") return "Google Sheets isn't allowed for this page yet. Allow it when asked.";
+    return errText(e);
+  }
+  function rowCardId(rowId) { return "gs-" + String(rowId).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 21); }
+  async function pullSheet() {
+    if (!sheetCfg) throw err("invalid", "Connect a sheet first.");
+    var rows = await sheetRead(sheetCfg.tab + "!A2:D500");
+    var st = view(), changes = [], seenIds = {};
+    rows.forEach(function (r, i) {
+      var rowId = cellStr(r[0]).trim(); if (!rowId) return;
+      var id = rowCardId(rowId); if (id.length < 4 || seenIds[id]) return; seenIds[id] = 1;
+      var raw = { title: cellStr(r[1]), body: cellStr(r[2]), status: cellStr(r[3]) };
+      var col; try { col = resolveCol(raw.status); } catch (e) { col = "backlog"; }
+      var title; try { title = cleanTitle(raw.title); } catch (e) { title = "(untitled " + rowId + ")"; }
+      var src = { kind: "gsheet", sheet: sheetCfg.id, tab: sheetCfg.tab, rowId: rowId, row: i + 2, seen: raw };
+      var cur = st.get(id);
+      if (cur && cur.deleted) return;            // deleted on the board: don't resurrect
+      if (!cur) {
+        var a = { title: title, body: clip(raw.body, 2000), col: col, pos: posAt(st, col, null, id), deleted: false, rev: 1, src: src };
+        st.set(id, Object.assign({ id: id }, a)); changes.push({ target: id, before: null, after: a, baseRev: 0 }); return;
+      }
+      if (JSON.stringify(cur.src || null) === JSON.stringify(src)) return;   // sheet unchanged since last pull
+      var b = pick(cur), n = Object.assign(pick(cur), { title: title, body: clip(raw.body, 2000), col: col, src: src });
+      if (col !== cur.col) n.pos = posAt(st, col, null, id);
+      n.rev = (cur.rev || 0) + 1;
+      st.set(id, Object.assign({ id: id }, n)); changes.push({ target: id, before: b, after: n, baseRev: cur.rev || 0 });
+    });
+    if (!changes.length) return { ok: true, noop: true };
+    return commit(humanActor(), changes, { op: "pull", label: "pulled " + changes.length + " row" + (changes.length === 1 ? "" : "s") + " from the sheet", extra: { source: "sheet" } });
+  }
+  // Re-read each sheet row this accept would change; refuse if any cell moved on since `seen`; then write.
+  async function sheetWriteback(changes) {
+    var plan = [];
+    changes.forEach(function (c) {
+      var src = c.before && c.before.src;
+      if (!src || src.kind !== "gsheet" || c.after.deleted) return;
+      var cells = [c.after.title !== c.before.title ? c.after.title : null, c.after.body !== c.before.body ? c.after.body : null, c.after.col !== c.before.col ? COLNAME[c.after.col] : null];
+      if (cells.every(function (x) { return x == null; })) return;
+      plan.push({ c: c, src: src, cells: cells });
+    });
+    if (!plan.length) return [];
+    if (!mcp || !sheetCfg) throw err("unavailable", "This changes sheet-backed cards, but Google Sheets isn't reachable from this view.");
+    var names = ["title", "body", "status"], letters = ["B", "C", "D"];
+    for (var i = 0; i < plan.length; i++) {
+      var p = plan[i], r = (await sheetRead(p.src.tab + "!A" + p.src.row + ":D" + p.src.row))[0] || [];
+      if (cellStr(r[0]).trim() !== p.src.rowId) throw err("stale", "Sheet row " + p.src.row + " is no longer " + p.src.rowId + " (rows moved). Pull again.");
+      for (var k = 0; k < 3; k++) {
+        if (p.cells[k] == null) continue;
+        var now = cellStr(r[k + 1]), was = cellStr(p.src.seen[names[k]]);
+        if (now !== was) throw err("stale", "Cell " + letters[k] + p.src.row + " changed in the sheet since the snapshot (now “" + clip(now, 40) + "”, was “" + clip(was, 40) + "”). Not written.");
+      }
+    }
+    var done = [];
+    try {
+      for (var j = 0; j < plan.length; j++) {
+        var q = plan[j]; await sheetWrite(q.src.row, q.cells); done.push(q);
+        var seen = copy(q.src.seen);
+        if (q.cells[0] != null) seen.title = q.cells[0]; if (q.cells[1] != null) seen.body = q.cells[1]; if (q.cells[2] != null) seen.status = q.cells[2];
+        q.c.after.src = Object.assign(copy(q.src), { seen: seen });
+      }
+    } catch (e) { await sheetRollback(done); throw e; }
+    return done;
+  }
+  function sheetRollback(done) {   // best effort: put back the values we overwrote (they equalled `seen`)
+    return Promise.all(done.map(function (q) {
+      var cells = q.cells.map(function (x, k) { return x == null ? null : cellStr(q.src.seen[["title", "body", "status"][k]]); });
+      return sheetWrite(q.src.row, cells).catch(function () {});
+    }));
+  }
+  async function markStale(s, reason) {
+    await store.update("suggestions/" + s.id, { status: "stale", staleReason: clip(reason, 300), decidedBy: myId, decidedAt: Date.now() });
+    await store.set("events/" + evId(), { actor: "human", by: myId, op: "stale", label: s.summary || "", reason: clip(reason, 300), targets: [], changes: [], at: Date.now(), undone: false, suggestion: s.id, source: sourceOf(s) });
+  }
+
+  async function acceptSuggestion(s) {
+    validateSuggestion(s);
+    var st = view();
+    for (var i = 0; i < s.ops.length; i++) {
+      var op = s.ops[i];
+      if (op.op !== "create" && op.baseRev != null) {
+        var c = st.get(op.id);
+        if (!c || (c.rev || 0) !== op.baseRev) throw err("stale", "“" + clip(c ? c.title : op.id, 40) + "” changed since " + sourceName(s) + " suggested this. Reject it and ask again.");
+      }
+    }
+    var r = simulate(s.ops, st), wrote;
+    try { wrote = await sheetWriteback(r.changes); }
+    catch (e) { if (e && e.code === "stale") await markStale(s, errText(e)).catch(function () {}); else e.message = sheetErrText(e); throw e; }
+    var res;
+    try { res = await commit({ kind: "claude", by: s.by || null }, r.changes, { op: "accept", label: s.summary || "", extra: { suggestion: s.id, acceptedBy: myId, source: sourceOf(s), sheetRows: wrote.map(function (q) { return q.src.row; }) } }); }
+    catch (e) { await sheetRollback(wrote); throw e; }
+    await store.update("suggestions/" + s.id, { status: "accepted", decidedBy: myId, decidedAt: Date.now() });
+    return res;
+  }
+  async function rejectSuggestion(s) {
+    await store.update("suggestions/" + s.id, { status: "rejected", decidedBy: myId, decidedAt: Date.now() });
+    await store.set("events/" + evId(), { actor: "human", by: myId, op: "reject", label: s.summary || ((s.ops || []).length + " suggested change" + ((s.ops || []).length === 1 ? "" : "s")), targets: [], changes: [], at: Date.now(), undone: false, suggestion: s.id, source: sourceOf(s) });
+  }
+
+  /* ================= describe ================= */
+  function titleOf(id, c) { var x = view().get(id); return clip((x && x.title) || (c && ((c.after && c.after.title) || (c.before && c.before.title))) || id, 36); }
+  function describeChange(c) {
+    var b = c.before, a = c.after, t = "“" + clip((a && a.title) || (b && b.title), 36) + "”";
+    if (!b || (b.deleted && !a.deleted)) return "created " + t + " in " + COLNAME[a.col];
+    if (a.deleted) return "deleted " + t;
+    var parts = [];
+    if (a.col !== b.col) parts.push("moved " + t + " " + COLNAME[b.col] + " → " + COLNAME[a.col]);
+    else if (a.pos !== b.pos) parts.push("reordered " + t + " in " + COLNAME[a.col]);
+    if (a.title !== b.title) parts.push("renamed “" + clip(b.title, 30) + "” to “" + clip(a.title, 30) + "”");
+    if (a.body !== b.body) parts.push("edited the text of " + t);
+    return parts.join(", ") || "touched " + t;
+  }
+  function describeShort(e) { return e.changes && e.changes.length === 1 ? describeChange(e.changes[0]) : (e.changes ? e.changes.length : 0) + " changes"; }
+  function who(e) { return e.actor === "claude" ? "Claude" : (e.by && e.by === myId ? "you" : "a teammate"); }
+  function describeEvent(e) {
+    var srcName = e.source === "claude-code" ? "Claude Code" : "Claude";
+    if (e.op === "reject") return who(e) + " rejected " + srcName + "'s suggestion (" + clip(e.label, 60) + ")";
+    if (e.op === "stale") return "sheet write-back refused, suggestion from " + srcName + " marked stale: " + clip(e.reason || e.label, 140);
+    if (e.op === "pull") return who(e) + " " + (e.label || "pulled from the sheet") + ": " + (e.changes || []).map(describeChange).join("; ");
+    if (e.op === "undo") return who(e) + " " + (e.label || "undid a change");
+    var body = e.changes && e.changes.length ? e.changes.map(describeChange).join("; ") : e.op;
+    var pre = e.op === "accept" ? (e.source === "claude-code" ? "Claude Code" : who(e)) + " (accepted by " + (e.acceptedBy === myId ? "you" : "a teammate") + (e.sheetRows && e.sheetRows.length ? ", written to sheet row " + e.sheetRows.join(", ") : "") + "): " : who(e) + " ";
+    return pre + body;
+  }
+
+  /* ================= render ================= */
+  function render() {
+    var st = view(), g = suggestionGhosts(), board = $("board");
+    var keepScroll = board.scrollTop;
+    board.textContent = "";
+    COLS.forEach(function (col) {
+      var cards = colCards(st, col.id);
+      var el = document.createElement("div"); el.className = "col"; el.dataset.col = col.id;
+      var h = document.createElement("h2"); h.textContent = col.name; var n = document.createElement("span"); n.textContent = String(cards.length); h.appendChild(n); el.appendChild(h);
+      var list = document.createElement("div"); list.className = "cards";
+      if (!cards.length && !(g.ghosts.add[col.id] || []).length) {
+        var em = document.createElement("div"); em.className = "empty"; em.textContent = loaded ? "No cards" : "Loading…"; list.appendChild(em);
+      }
+      cards.forEach(function (c) { list.appendChild(cardEl(c, g.ghosts.card[c.id])); });
+      (g.ghosts.add[col.id] || []).forEach(function (x) { list.appendChild(ghostEl(x)); });
+      el.appendChild(list);
+      var add = document.createElement("form"); add.className = "addcard";
+      var inp = document.createElement("input"); inp.id = "add-" + col.id; inp.placeholder = "Add a card"; inp.maxLength = 120; inp.setAttribute("aria-label", "New card in " + col.name);
+      var btn = document.createElement("button"); btn.type = "submit"; btn.textContent = "Add";
+      add.appendChild(inp); add.appendChild(btn);
+      add.addEventListener("submit", function (ev) { ev.preventDefault(); var v = inp.value; if (!v.trim()) return; inp.value = ""; humanOps([{ op: "create", title: v, col: col.id }]).catch(function () {}); });
+      if (!store.ok()) add.hidden = true;
+      el.appendChild(add);
+      wireDrop(el, col.id);
+      board.appendChild(el);
+    });
+    drawCursors();
+    board.scrollTop = keepScroll;
+    renderSugbar(g.stale);
+    if (editing) {
+      var f = document.getElementById("ed-" + editing.field);
+      if (f && document.activeElement !== f) { f.focus(); try { f.setSelectionRange(editing.sel, editing.sel); } catch (e) {} }
+    }
+  }
+  function cardEl(c, gh) {
+    var el = document.createElement("article"); el.className = "card"; el.dataset.id = c.id;
+    el.classList.add(c.actor === "claude" ? "by-claude" : "by-human");
+    if (c.pending) el.classList.add("pending");
+    var locked = claudeOn(c.id);
+    if (locked) el.classList.add("locked");
+    if (gh && gh.del) el.classList.add("will-delete");
+    if (gh && gh.to) el.classList.add("will-move");
+    if (editing && editing.id === c.id) {
+      var f = document.createElement("form"); f.className = "edit";
+      var ti = document.createElement("input"); ti.id = "ed-title"; ti.value = editing.title; ti.maxLength = 120; ti.setAttribute("aria-label", "Title");
+      var bo = document.createElement("textarea"); bo.id = "ed-body"; bo.rows = 3; bo.value = editing.body; bo.setAttribute("aria-label", "Text");
+      [ti, bo].forEach(function (x) { x.addEventListener("input", function () { editing[x.id === "ed-title" ? "title" : "body"] = x.value; editing.sel = x.selectionStart; }); x.addEventListener("focus", function () { editing.field = x.id.slice(3); }); });
+      var row = document.createElement("div"); row.className = "row";
+      var cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "Cancel"; cancel.onclick = function () { editing = null; render(); };
+      var save = document.createElement("button"); save.type = "submit"; save.className = "primary"; save.textContent = "Save";
+      row.appendChild(cancel); row.appendChild(save);
+      f.appendChild(ti); f.appendChild(bo); f.appendChild(row);
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault(); var e = editing; editing = null;
+        humanOps([{ op: "update", id: e.id, title: e.title, body: e.body }]).catch(function () {}); render();
+      });
+      el.appendChild(f);
+      return el;
+    }
+    el.draggable = store.ok();
+    el.addEventListener("dragstart", function (ev) { ev.dataTransfer.setData("text/plain", c.id); ev.dataTransfer.effectAllowed = "move"; });
+    var t = document.createElement("div"); t.className = "t"; t.textContent = c.title; el.appendChild(t);
+    if (c.body) { var b = document.createElement("div"); b.className = "b"; b.textContent = c.body; el.appendChild(b); }
+    if (gh && (gh.title != null || gh.body != null)) {
+      var d = document.createElement("div"); d.className = "diff";
+      var i = document.createElement("i"); i.textContent = (gh.who || "Claude") + " suggests "; d.appendChild(i);
+      d.appendChild(document.createTextNode(gh.title != null ? "title: " + gh.title : "") );
+      if (gh.body != null) d.appendChild(document.createTextNode((gh.title != null ? " · " : "") + "text: " + clip(gh.body, 120)));
+      el.appendChild(d);
+    }
+    var m = document.createElement("div"); m.className = "m";
+    var w = document.createElement("span"); w.textContent = (c.actor === "claude" ? "Claude" : (c.by === myId ? "you" : "teammate")) + " · r" + (c.rev || 0); m.appendChild(w);
+    if (c.src && c.src.kind === "gsheet") { var sb = document.createElement("span"); sb.className = "badge sheet"; sb.textContent = "sheet " + c.src.rowId + " · row " + c.src.row; sb.title = "Linked to the Google Sheet; accepted changes are written back"; m.appendChild(sb); }
+    if (locked) { var bd = document.createElement("span"); bd.className = "badge"; bd.textContent = "Claude editing"; m.appendChild(bd); }
+    if (gh && gh.del) { var gd = document.createElement("span"); gd.className = "badge ghost"; gd.textContent = (gh.who || "Claude") + ": delete"; m.appendChild(gd); }
+    if (gh && gh.to) { var gm = document.createElement("span"); gm.className = "badge ghost"; gm.textContent = (gh.who || "Claude") + ": → " + COLNAME[gh.to]; m.appendChild(gm); }
+    var tools = document.createElement("span"); tools.className = "tools";
+    var ci = COLS.findIndex(function (x) { return x.id === c.col; });
+    function tb(txt, label, fn, dis) { var bt = document.createElement("button"); bt.type = "button"; bt.textContent = txt; bt.setAttribute("aria-label", label); bt.disabled = !!dis || !store.ok(); bt.onclick = fn; tools.appendChild(bt); }
+    tb("◀", "Move left", function () { humanOps([{ op: "move", id: c.id, col: COLS[ci - 1].id }]).catch(function () {}); }, ci <= 0);
+    tb("▶", "Move right", function () { humanOps([{ op: "move", id: c.id, col: COLS[ci + 1].id }]).catch(function () {}); }, ci >= COLS.length - 1);
+    tb("Edit", "Edit card", function () { editing = { id: c.id, title: c.title, body: c.body || "", field: "title", sel: String(c.title).length }; render(); });
+    tb("✕", "Delete card", function () { humanOps([{ op: "delete", id: c.id }]).catch(function () {}); });
+    m.appendChild(tools);
+    el.appendChild(m);
+    return el;
+  }
+  function ghostEl(x) {
+    var el = document.createElement("article"); el.className = "card ghost";
+    var t = document.createElement("div"); t.className = "t"; t.textContent = x.after.title; el.appendChild(t);
+    if (x.after.body && !x.moved) { var b = document.createElement("div"); b.className = "b"; b.textContent = x.after.body; el.appendChild(b); }
+    var m = document.createElement("div"); m.className = "m"; var bd = document.createElement("span"); bd.className = "badge ghost"; bd.textContent = (x.who || "Claude") + ": " + (x.moved ? "move here" : "new card"); m.appendChild(bd); el.appendChild(m);
+    return el;
+  }
+  function wireDrop(el, colId) {
+    el.addEventListener("dragover", function (ev) { ev.preventDefault(); el.classList.add("over"); });
+    el.addEventListener("dragleave", function () { el.classList.remove("over"); });
+    el.addEventListener("drop", function (ev) {
+      ev.preventDefault(); el.classList.remove("over");
+      var id = ev.dataTransfer.getData("text/plain"); if (!id) return;
+      var cards = Array.prototype.slice.call(el.querySelectorAll(".card:not(.ghost)")).filter(function (x) { return x.dataset.id !== id; });
+      var idx = cards.length;
+      for (var i = 0; i < cards.length; i++) { var r = cards[i].getBoundingClientRect(); if (ev.clientY < r.top + r.height / 2) { idx = i; break; } }
+      humanOps([{ op: "move", id: id, col: colId, index: idx }]).catch(function () {});
+    });
+  }
+  function renderSugbar(stale) {
+    var bar = $("sugbar"); bar.textContent = "";
+    var list = suggestions.slice();
+    if (!list.length && !(turn && turn.suggested.length)) { bar.hidden = true; return; }
+    bar.hidden = false;
+    if (turn && turn.suggested.length) { var d = document.createElement("p"); d.className = "list"; d.textContent = "Claude is drafting " + turn.suggested.length + " suggested change" + (turn.suggested.length === 1 ? "" : "s") + "…"; bar.appendChild(d); }
+    list.forEach(function (s) {
+      var row = document.createElement("div"); row.className = "sgrow";
+      var b = document.createElement("b"); b.textContent = sourceName(s) + " suggests";
+      var p = document.createElement("p"); p.className = "list";
+      p.textContent = (s.summary ? s.summary + " · " : "") + s.ops.length + " change" + (s.ops.length === 1 ? "" : "s") + (stale[s.id] ? " · can't apply now: " + stale[s.id] : "");
+      var acc = document.createElement("button"); acc.type = "button"; acc.className = "claude"; acc.textContent = "Accept"; acc.disabled = !!stale[s.id];
+      var rej = document.createElement("button"); rej.type = "button"; rej.textContent = "Reject";
+      acc.onclick = function () { acc.disabled = rej.disabled = true; acceptSuggestion(s).catch(function (e) { toast(errText(e)); acc.disabled = rej.disabled = false; }); };
+      rej.onclick = function () { acc.disabled = rej.disabled = true; rejectSuggestion(s).catch(function (e) { toast(errText(e)); acc.disabled = rej.disabled = false; }); };
+      row.appendChild(b); row.appendChild(p); row.appendChild(acc); row.appendChild(rej);
+      bar.appendChild(row);
+    });
+  }
+
+  /* ================= presence ================= */
+  var curT = 0, pendingCur = null;
+  $("board").addEventListener("pointermove", function (ev) {
+    if (!room) return;
+    var r = $("board").getBoundingClientRect();
+    pendingCur = { x: +((ev.clientX - r.left + $("board").scrollLeft) / Math.max(1, $("board").scrollWidth)).toFixed(4), y: +((ev.clientY - r.top + $("board").scrollTop) / Math.max(1, $("board").scrollHeight)).toFixed(4) };
+    if (!curT) curT = requestAnimationFrame(function () { curT = 0; room.presence({ cursor: pendingCur }).catch(function () {}); });
+  });
+  $("board").addEventListener("pointerleave", function () { if (room) room.presence({ cursor: null }).catch(function () {}); });
+  function setAi(state, card, note) {
+    var s = state === "idle" ? "Claude is idle." : (card ? "Claude is " + note + " “" + titleOf(card) + "”" : "Claude is " + (note || "thinking") + "…");
+    $("status").textContent = s; $("status").className = "status" + (state === "idle" ? "" : " working");
+    if (room) room.presence({ ai: state === "idle" ? null : { s: state, card: card || null, note: note || "" } }).catch(function () {});
+  }
+  var names = {};
+  function drawHere() {
+    var box = $("here"); box.textContent = "";
+    var ids = peers.map(function (p) { return p.by || (p.presence && p.presence.uid); }).filter(Boolean);
+    var render2 = function () {
+      box.textContent = "";
+      peers.forEach(function (p) {
+        var ch = document.createElement("span"); ch.className = "chip" + (p.kind === "agent" ? " claude" : "");
+        var dot = document.createElement("span"); dot.className = "dot"; if (p.kind !== "agent" && p.presence && p.presence.who && p.presence.who.c) dot.style.background = String(p.presence.who.c);
+        var nm = document.createElement("span");
+        var id = p.by || (p.presence && p.presence.uid);
+        nm.textContent = p.kind === "agent" ? "Claude Code session" : (p.sameTab ? "you" : (names[id] || "Someone") + (p.isMe ? " (your other tab)" : ""));
+        if (p.presence && p.presence.ai) nm.textContent += " · Claude working";
+        ch.appendChild(dot); ch.appendChild(nm); box.appendChild(ch);
+      });
+    };
+    render2();
+    if (user && ids.length) user.profiles(ids).then(function (ps) { ids.forEach(function (i) { names[i] = (ps[i] && ps[i].name) || ""; }); render2(); }).catch(function () {});
+  }
+  function drawCursors() {
+    var board = $("board");
+    board.querySelectorAll(".cursor").forEach(function (x) { x.remove(); });
+    peers.forEach(function (p) {
+      if (p.sameTab || !p.presence || !p.presence.cursor) return;
+      var c = p.presence.cursor; if (typeof c.x !== "number" || typeof c.y !== "number") return;
+      var el = document.createElement("div"); el.className = "cursor";
+      el.style.left = (Math.max(0, Math.min(1, c.x)) * board.scrollWidth) + "px"; el.style.top = (Math.max(0, Math.min(1, c.y)) * board.scrollHeight) + "px";
+      var col = (p.presence.who && /^#[0-9a-f]{3,8}$|^rgb|^hsl|^oklch/i.test(String(p.presence.who.c))) ? String(p.presence.who.c) : "#1d5f8c";
+      var pt = document.createElement("div"); pt.className = "p"; pt.style.background = col;
+      var nm = document.createElement("span"); nm.className = "n"; nm.style.background = col;
+      var id = p.by || p.presence.uid; nm.textContent = (p.isMe ? "you (other tab)" : names[id] || "Someone");
+      el.appendChild(pt); el.appendChild(nm); board.appendChild(el);
+    });
+  }
+
+  /* ================= Claude ================= */
+  function beginTurn(m) { turn = { id: newId("t"), mode: m, leases: new Set(), suggested: [], card: null, since: lastTurnAt }; setAi("working", null, "reading the board"); return turn; }
+  async function endTurn(t, summary) {
+    t = t || turn; if (!t) return null;
+    var sid = null;
+    try {
+      await release(t.leases);
+      if (t.suggested.length) {
+        sid = newId("s");
+        await store.set("suggestions/" + sid, { by: myId, source: "page", at: Date.now(), status: "pending", ops: copy(t.suggested), summary: clip(summary || "", 140), turn: t.id });
+      }
+    } finally {
+      if (turn === t) turn = null;
+      lastTurnAt = Date.now();
+      setAi("idle"); render();
+    }
+    return sid;
+  }
+  function claudeActor() { return { kind: "claude", by: myId, turn: turn }; }
+  function compactCard(c) { return { id: c.id, title: c.title, col: c.col, rev: c.rev || 0 }; }
+  function boardSummary() {
+    var st = view();
+    return COLS.map(function (col) {
+      var cs = colCards(st, col.id), shown = cs.slice(0, 15).map(function (c) { return c.id + " “" + clip(c.title, 40) + "”"; });
+      return col.name + " (" + cs.length + "): " + (shown.join(" · ") || "empty") + (cs.length > 15 ? " · +" + (cs.length - 15) + " more" : "");
+    }).join("\n");
+  }
+  function changesSince(t) {
+    var out = events.filter(function (e) { return e.at > t; }).slice(0, 30).reverse().map(function (e) { return "- " + describeEvent(e); });
+    return out.length ? out.join("\n") : "- nothing";
+  }
+  // Route one Claude intent: direct commit, or a suggestion for the human to approve.
+  async function claudeIntent(rawOps, why) {
+    if (!turn) throw err("invalid", "No turn in progress.");
+    var st = view();
+    var shadow = turn.suggested.length ? simulate(turn.suggested, st).state : st;
+    var sim = simulate(rawOps, shadow);               // validates against the freshest state, incl. this turn's own drafts
+    if (!sim.changes.length) return { ok: true, noop: true, note: "Already like that; nothing changed." };
+    var hasDelete = sim.ops.some(function (o) { return o.op === "delete"; });
+    var suggest = turn.mode === "suggest" || hasDelete || sim.ops.length > 5;
+    var first = sim.ops[0].id;
+    turn.card = first; setAi("working", first, suggest ? "drafting a change to" : "editing");
+    if (suggest) {
+      sim.ops.forEach(function (o) { var s = st.get(o.id); if (o.op !== "create" && s) o.baseRev = s.rev || 0; turn.suggested.push(o); });
+      render();
+      return { ok: true, suggested: true, pending: turn.suggested.length, note: (turn.mode === "suggest" ? "Suggest mode: " : (hasDelete ? "Deletes need approval: " : "Big batches need approval: ")) + "queued for the user to accept or reject. Do not repeat it.", ids: sim.ops.map(function (o) { return o.id; }) };
+    }
+    var res = await commit(claudeActor(), sim.changes, { op: sim.ops.length > 1 ? "batch" : sim.ops[0].op, label: why || "" });
+    return { ok: true, applied: true, cards: (res.cards || []).map(function (c) { return { id: c.id, title: c.title, col: c.col, rev: c.rev, index: colCards(view(), c.col).findIndex(function (x) { return x.id === c.id; }) }; }) };
+  }
+  function tool(name, description, props, required, fn) {
+    return { name: name, description: description, inputSchema: { type: "object", properties: props, required: required || [] },
+      execute: function (input) { return enqueueTool(function () { return fn(input || {}); }); } };
+  }
+  var colProp = { type: "string", enum: COLS.map(function (c) { return c.id; }) };
+  var TOOLS = [
+    tool("read_card", "Return one card in full (id, title, body, column, index, rev). Use it before editing text you haven't seen.", { id: { type: "string" } }, ["id"], function (i) {
+      var st = view(), id = resolveId(st, i.id), c = st.get(id);
+      return { id: id, title: c.title, body: c.body || "", col: c.col, index: colCards(st, c.col).findIndex(function (x) { return x.id === id; }), rev: c.rev || 0 };
+    }),
+    tool("list_cards", "List cards in one column (or all) as id, title, index. Bodies are left out.", { col: colProp }, [], function (i) {
+      var st = view(), cols = i.col ? [resolveCol(i.col)] : COLS.map(function (c) { return c.id; });
+      var out = {}; cols.forEach(function (c) { out[c] = colCards(st, c).map(function (x, k) { return { id: x.id, title: clip(x.title, 60), index: k }; }); });
+      return out;
+    }),
+    tool("create_card", "Create one card. index is its position in the column (0 = top); leave it out to add at the bottom.", { title: { type: "string" }, body: { type: "string" }, col: colProp, index: { type: "integer" } }, ["title", "col"], function (i) {
+      return claudeIntent([{ op: "create", title: i.title, body: i.body, col: i.col, index: i.index }]);
+    }),
+    tool("update_card", "Set a card's title and/or body to exactly these values.", { id: { type: "string" }, title: { type: "string" }, body: { type: "string" } }, ["id"], function (i) {
+      return claudeIntent([{ op: "update", id: i.id, title: i.title, body: i.body }]);
+    }),
+    tool("move_card", "Put a card in this column at this index (absolute; 0 = top, leave index out for the bottom).", { id: { type: "string" }, col: colProp, index: { type: "integer" } }, ["id", "col"], function (i) {
+      return claudeIntent([{ op: "move", id: i.id, col: i.col, index: i.index }]);
+    }),
+    tool("delete_card", "Delete a card. Always goes to the user for approval.", { id: { type: "string" } }, ["id"], function (i) {
+      return claudeIntent([{ op: "delete", id: i.id }]);
+    }),
+    tool("apply_batch", "Apply several ops as one all-or-nothing change. Each op is {op:'create',title,body?,col,index?,id?} | {op:'update',id,title?,body?} | {op:'move',id,col,index?} | {op:'delete',id}. A create may set its own short id (a-z, 0-9, -) so later ops in the batch can refer to it.", { ops: { type: "array", items: { type: "object" } }, summary: { type: "string" } }, ["ops"], function (i) {
+      if (!Array.isArray(i.ops) || !i.ops.length) throw err("invalid", "ops must be a non-empty array.");
+      if (i.ops.length > 25) throw err("invalid", "At most 25 ops per batch.");
+      turn.summary = i.summary || turn.summary;
+      return claudeIntent(i.ops, i.summary);
+    })
+  ];
+  var RULES = "You work on a shared kanban board together with people who edit it at the same time. Columns: " + COLS.map(function (c) { return c.id; }).join(", ") + ".\n" +
+    "Rules:\n- Change the board only with the tools; never claim a change a tool didn't confirm.\n- Tool results are the current truth (they include other people's edits). If a tool says a card is busy or changed, read it again and adapt; don't fight the person.\n- For a multi-step intent (split, reorganise, plan) prefer ONE apply_batch call with a short summary.\n- Call tools one at a time and wait for each result.\n- If a result says 'suggested', the change waits for the user's OK: don't repeat it.\n- Reply in one to three short plain sentences saying what you changed or suggested.";
+  var history = [], ctrl = null;
+  function addLog(cls, text) { var h = $("hello"); if (h && !h.dataset.kept) { h.dataset.kept = "1"; } var d = document.createElement("div"); d.className = cls; d.textContent = text; $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight; return d; }
+  async function send() {
+    var q = $("in").value.trim(); if (!q || !sample || !store.ok() || turn) return;
+    $("in").value = ""; autosize(); addLog("msg user", q);
+    var t = beginTurn(mode);
+    var ctx = "Mode: " + (mode === "suggest" ? "SUGGEST (every change waits for the user's OK)" : "DIRECT (creates, edits and moves apply at once; deletes and batches over 5 ops wait for the user's OK)") +
+      "\nBoard (compact; read_card for text):\n" + boardSummary() + "\nChanges by anyone since your last turn:\n" + changesSince(t.since);
+    var turns = history.slice(-6); while (turns.length && turns[0].role !== "user") turns.shift();
+    var msgs = [{ role: "user", content: RULES }].concat(turns).concat([{ role: "user", content: ctx + "\n\nUser: " + q }]);
+    var bot = addLog("msg bot", "Thinking…");
+    ctrl = new AbortController(); $("send").disabled = true; $("stop").hidden = false;
+    var text = "";
+    try {
+      var r = await sample(msgs, { tools: TOOLS, modelTier: "quick", signal: ctrl.signal, onText: function (u) { bot.textContent = u.text; } });
+      text = r.text || "Done.";
+    } catch (e) {
+      text = e && e.text ? e.text : "";
+      if (!text) { bot.classList.add("err"); bot.textContent = e && e.code === "not_granted" ? "Claude isn't allowed on this page for you." : e && e.code === "rate_limited" ? "Rate limited. Try again in a minute." : e && e.code === "cancelled" ? "Stopped." : "Couldn't finish: " + errText(e); }
+    } finally {
+      var sid = await endTurn(t, t.summary || q).catch(function () { return null; });
+      if (text) { bot.textContent = text + (sid ? "\n(Waiting for your OK above the board.)" : ""); history.push({ role: "user", content: q }); history.push({ role: "assistant", content: text }); }
+      $("send").disabled = false; $("stop").hidden = true;
+    }
+  }
+  $("stop").onclick = function () { if (ctrl) ctrl.abort(); };
+  $("sayf").addEventListener("submit", function (ev) { ev.preventDefault(); send(); });
+  function autosize() { var t = $("in"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+  $("in").addEventListener("input", autosize);
+  $("in").addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); send(); } });
+  ["Add three cards for a product launch to Backlog", "Move the top Backlog card to Doing, then back", "Tidy Done: summarise it into one card"].forEach(function (s) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = s; b.onclick = function () { $("in").value = s; send(); }; $("sugg").appendChild(b);
+  });
+  function setMode(m) { mode = m; try { localStorage.setItem("ws-mode", m); } catch (e) {} $("m-direct").setAttribute("aria-pressed", String(m === "direct")); $("m-suggest").setAttribute("aria-pressed", String(m === "suggest")); }
+  $("m-direct").onclick = function () { setMode("direct"); };
+  $("m-suggest").onclick = function () { setMode("suggest"); };
+  setMode(mode);
+  $("undo-me").onclick = function () { undoLast("human").catch(function (e) { toast(errText(e)); }); };
+  $("undo-ai").onclick = function () { undoLast("claude").catch(function (e) { toast(errText(e)); }); };
+
+  /* ================= self-test ================= */
+  function tcall(name, input) { var t = TOOLS.filter(function (x) { return x.name === name; })[0]; return Promise.resolve(t.execute(input, {})); }
+  async function serverCard(id) { var s = await store.get("cards/" + id); return s.exists ? Object.assign({}, s.data()) : null; }
+  async function waitFor(fn, ms) { var end = Date.now() + (ms || 6000); while (Date.now() < end) { if (fn()) return true; await sleep(150); } return !!fn(); }
+  async function selfTest() {
+    var out = [], made = [], t0 = Date.now();
+    function log(s) { out.push(s); $("testout").textContent = out.join("\n"); }
+    function check(name, ok, detail) { log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : "")); return ok; }
+    var savedMode = mode;
+    try {
+      log("start " + new Date().toLocaleTimeString());
+      // S1: rapid sequential ops, fired like parallel tool calls
+      var a = await humanOps([{ op: "create", id: "t-" + TAB.slice(0, 4) + "a", title: "[test] Rapid", col: "backlog" }]); made.push(a.cards[0].id);
+      var A = a.cards[0].id, rev0 = view().get(A).rev;
+      beginTurn("direct");
+      var rs = await Promise.all([tcall("move_card", { id: A, col: "doing" }), tcall("move_card", { id: A, col: "backlog" }), tcall("move_card", { id: A, col: "doing" })]);
+      await endTurn();
+      var sv = await serverCard(A);
+      check("S1 rapid off-on-off: all three applied", rs.every(function (r) { return r.applied; }), rs.map(function (r) { return r.cards && r.cards[0].col; }).join("→"));
+      check("S1 final state is doing (local + server)", view().get(A).col === "doing" && sv && sv.col === "doing", "server " + (sv && sv.col) + " r" + (sv && sv.rev));
+      check("S1 revs advanced by exactly 3", sv && sv.rev === rev0 + 3, "r" + rev0 + " → r" + (sv && sv.rev));
+      await waitFor(function () { return events.filter(function (e) { return e.targets && e.targets[0] === A && e.actor === "claude"; }).length >= 3; });
+      var evA = events.filter(function (e) { return e.targets && e.targets[0] === A && e.actor === "claude"; }).reverse().map(function (e) { return e.changes[0].after.col; });
+      check("S1 three attributed events in order", evA.join(",") === "doing,backlog,doing", evA.join(","));
+
+      // S2: a human edit during Claude's multi-step plan
+      var b = await humanOps([{ op: "create", id: "t-" + TAB.slice(0, 4) + "b", title: "[test] Plan step", col: "backlog" }, { op: "create", id: "t-" + TAB.slice(0, 4) + "c", title: "[test] Human side", col: "backlog" }]);
+      var B = b.cards[0].id, C = b.cards[1].id; made.push(B, C);
+      await sleep(1700); // let the human's short leases lapse
+      beginTurn("direct");
+      var s2a = await tcall("update_card", { id: B, title: "[test] Plan step (Claude)" });
+      var blocked = null; try { await humanOps([{ op: "update", id: B, title: "[test] human overwrite" }]); } catch (e) { blocked = e; }
+      check("S2 human edit on Claude's leased card is refused", blocked && blocked.code === "busy", blocked ? blocked.message : "it went through");
+      check("S2 refused edit rolled back locally", view().get(B).title === "[test] Plan step (Claude)", view().get(B).title);
+      await humanOps([{ op: "update", id: C, title: "[test] Human side (edited by you)" }]);
+      var seen = await tcall("read_card", { id: C });
+      check("S2 Claude's next read sees the human edit", seen.title === "[test] Human side (edited by you)", seen.title);
+      var s2b = await tcall("move_card", { id: C, col: "review" });
+      check("S2 Claude's next step succeeds on fresh state", s2b.applied && view().get(C).col === "review" && view().get(C).title.indexOf("edited by you") > 0, s2b.applied ? "moved, kept human title" : JSON.stringify(s2b));
+      await endTurn();
+      var after = null; try { await sleep(1200); after = await humanOps([{ op: "update", id: B, title: "[test] Plan step (human after)" }]); } catch (e) { after = e; }
+      check("S2 human edit works once Claude's turn releases the lease", after && after.ok, after && after.ok ? "ok" : errText(after));
+
+      // S3: suggest -> accept
+      beginTurn("suggest");
+      var r3 = await tcall("create_card", { title: "[test] Suggested card", col: "backlog" });
+      var r3b = await tcall("move_card", { id: C, col: "done" });
+      check("S3 suggest mode writes nothing yet", r3.suggested && r3b.suggested && view().get(C).col === "review", "C in " + view().get(C).col);
+      var sid3 = await endTurn(null, "[test] accept me");
+      made.push(r3.ids[0]);
+      await waitFor(function () { return suggestions.some(function (s) { return s.id === sid3; }); });
+      var ghostsShown = document.querySelectorAll(".card.ghost").length;
+      check("S3 ghost changes render", ghostsShown >= 2, ghostsShown + " ghost cards");
+      await acceptSuggestion(suggestions.filter(function (s) { return s.id === sid3; })[0]);
+      var n3 = view().get(r3.ids[0]);
+      check("S3 accept applies both ops", n3 && !n3.deleted && view().get(C).col === "done", "new card " + (n3 ? "exists" : "missing") + ", C in " + view().get(C).col);
+      var st3 = (await store.get("suggestions/" + sid3)).data();
+      check("S3 suggestion marked accepted", st3 && st3.status === "accepted");
+
+      // S4: suggest -> reject
+      var beforeTitle = view().get(B).title;
+      beginTurn("suggest");
+      await tcall("update_card", { id: B, title: "[test] REJECT ME" });
+      var sid4 = await endTurn(null, "[test] reject me");
+      await waitFor(function () { return suggestions.some(function (s) { return s.id === sid4; }); });
+      await rejectSuggestion(suggestions.filter(function (s) { return s.id === sid4; })[0]);
+      var st4 = (await store.get("suggestions/" + sid4)).data();
+      await waitFor(function () { return !suggestions.some(function (s) { return s.id === sid4; }); });
+      check("S4 reject leaves the card unchanged", view().get(B).title === beforeTitle && (await serverCard(B)).title === beforeTitle, view().get(B).title);
+      check("S4 suggestion marked rejected and ghost cleared", st4.status === "rejected" && !document.querySelector(".diff"), st4.status);
+
+      // S5: undo a Claude op
+      var colBefore = view().get(B).col;
+      beginTurn("direct");
+      await tcall("move_card", { id: B, col: "review" });
+      await endTurn();
+      await waitFor(function () { return events[0] && events[0].actor === "claude" && events[0].targets[0] === B; });
+      var undoneId = events[0].id;
+      await undoLast("claude");
+      await waitFor(function () { var e = events.filter(function (x) { return x.id === undoneId; })[0]; return e && e.undone; });
+      var eu = events.filter(function (x) { return x.id === undoneId; })[0];
+      check("S5 undo puts the card back", view().get(B).col === colBefore && (await serverCard(B)).col === colBefore, "now in " + view().get(B).col);
+      check("S5 original event marked undone, undo event attributed to you", eu && eu.undone && events.some(function (e) { return e.op === "undo" && e.undoOf === undoneId && e.actor === "human"; }));
+      // S6: external suggestion schema (pure validation, no writes)
+      function bad(sg) { try { validateSuggestion(sg); return null; } catch (e) { return e.code; } }
+      var okExt = { by: "claude-code:test", source: "claude-code", at: 1, status: "pending", summary: "x", ops: [{ op: "update", id: B, baseRev: view().get(B).rev, title: "y" }] };
+      check("S6 well-formed claude-code suggestion validates", bad(okExt) === null);
+      check("S6 external op without baseRev is refused", bad(Object.assign({}, okExt, { ops: [{ op: "update", id: B, title: "y" }] })) === "invalid");
+      check("S6 unknown source is refused", bad(Object.assign({}, okExt, { source: "mallory" })) === "invalid");
+      check("S6 empty ops refused", bad(Object.assign({}, okExt, { ops: [] })) === "invalid");
+    } catch (e) {
+      log("ERROR " + errText(e) + (e && e.code ? " [" + e.code + "]" : ""));
+    } finally {
+      if (turn) await endTurn().catch(function () {});
+      setMode(savedMode);
+      var passed = out.filter(function (l) { return l.indexOf("PASS") === 0; }).length, failed = out.filter(function (l) { return l.indexOf("FAIL") === 0 || l.indexOf("ERROR") === 0; }).length;
+      log("done in " + ((Date.now() - t0) / 1000).toFixed(1) + "s: " + passed + " passed, " + failed + " failed. Cleaning up…");
+      try { await store.set("tests/last", { at: Date.now(), passed: passed, failed: failed, lines: out.slice(), tab: TAB }); } catch (e) {}
+      // clean up test cards, their events, suggestions and locks
+      for (var i = 0; i < made.length; i++) { try { await store.del("cards/" + made[i]); overlay.delete(made[i]); await store.del("locks/" + made[i]); } catch (e) {} }
+      var evs = events.filter(function (e) { return (e.targets || []).some(function (t) { return made.indexOf(t) >= 0; }) || /\[test\]/.test(e.label || ""); });
+      for (var j = 0; j < evs.length; j++) { try { await store.del("events/" + evs[j].id); } catch (e) {} }
+      try { var ss = await store.list("suggestions"); for (var k = 0; k < ss.docs.length; k++) { var d = ss.docs[k].data(); if (/\[test\]/.test(d.summary || "")) await store.del("suggestions/" + ss.docs[k].id); } } catch (e) {}
+      log("cleaned up.");
+    }
+  }
+  $("selftest").onclick = function () { if (!store.ok() || turn) return; $("selftest").disabled = true; selfTest().then(function () { $("selftest").disabled = false; }); };
+
+  /* ================= boot ================= */
+  render();
+  Promise.all([useCap("db"), useCap("user")]).then(async function (r) {
+    store.attach(r[0]); user = r[1];
+    if (user) { try { var me = await user.me(); myId = me.id; myColor = me.color || myColor; } catch (e) {} }
+    if (!store.ok()) { lamp("l-db", "off", "board · unavailable"); $("board").textContent = "The shared board isn't available here (signed out, a public link, or outside claude.ai)."; return; }
+    lamp("l-db", "wait", "board · loading");
+    var t = setTimeout(function () { if (!loaded) lamp("l-db", "off", "board · not reachable yet"); }, 10000);
+    store.watch("cards", null, function (s) {
+      if (!s.metadata.fromCache) { clearTimeout(t); lamp("l-db", "live", "board · live"); }
+      loaded = true;
+      var m = new Map();
+      s.docs.forEach(function (d) { var x = Object.assign({}, d.data()); x.id = d.id; if (typeof x.pos !== "number") x.pos = 0; m.set(d.id, x); });
+      server = m; render(); drawSheetbar();
+    }, function (e) { clearTimeout(t); lamp("l-db", "off", "board · " + e.code); });
+    store.watch("events", { orderBy: ["at", "desc"], limit: 200 }, function (s) {
+      events = s.docs.map(function (d) { var x = Object.assign({}, d.data()); x.id = d.id; return x; });
+      var fresh = events.filter(function (e) { return !seenEvents.has(e.id); }).reverse();
+      fresh.forEach(function (e) { seenEvents.add(e.id); if (eventsLoaded || events.indexOf(e) < 12) { var el = addLog("ev" + (e.actor === "claude" ? " c" : "") + (e.undone ? " undone" : ""), describeEvent(e)); el.dataset.ev = e.id; } });
+      events.forEach(function (e) { if (e.undone) { var el = $("log").querySelector('[data-ev="' + e.id + '"]'); if (el) el.classList.add("undone"); } });
+      if (!eventsLoaded) lastTurnAt = events[0] ? events[0].at : 0;
+      eventsLoaded = true;
+    }, function () {});
+    store.watch("config", null, function (s) {
+      var d = s.docs.filter(function (x) { return x.id === "sheet"; })[0], v = d ? d.data() : null;
+      sheetCfg = v && typeof v.id === "string" && /^[A-Za-z0-9_-]{20,80}$/.test(v.id) ? { id: v.id, tab: typeof v.tab === "string" && /^[A-Za-z0-9 _-]{1,60}$/.test(v.tab) ? v.tab : "Tasks" } : null;
+      drawSheetbar();
+    }, function () {});
+    store.watch("suggestions", { where: ["status", "==", "pending"] }, function (s) {
+      suggestions = s.docs.map(function (d) { var x = Object.assign({}, d.data()); x.id = d.id; x.ops = copy(x.ops || []); return x; });
+      render();
+    }, function () {});
+  });
+  useCap("room").then(function (r) {
+    room = r;
+    if (!room) { lamp("l-room", "off", "room · solo"); return; }
+    room.onConnection(function (c) { lamp("l-room", c ? "live" : "wait", c ? "room · live" : "room · connecting"); }, function () { lamp("l-room", "off", "room · solo"); });
+    var t0 = Date.now();
+    Promise.resolve().then(async function () { var id = user ? await user.id() : null; var me = user ? await user.me() : null; room.presence({ uid: id, who: { c: (me && me.color) || myColor, t: t0 }, cursor: null }).catch(function () {}); });
+    var aiSig = "";
+    room.onPeers(function (ch) {
+      peers = ch.peers.slice();
+      var sig = peers.map(function (p) { return p.peer + ":" + (p.presence && p.presence.ai ? p.presence.ai.card : ""); }).join("|");
+      if (ch.joined.length || ch.left.length) drawHere();
+      if (sig !== aiSig) { aiSig = sig; drawHere(); render(); } else drawCursors();
+    }, function () {});
+  });
+  useCap("mcp").then(function (m) { mcp = m; drawSheetbar(); });
+  function sheetIdFrom(v) { var m = String(v || "").match(/\/d\/([A-Za-z0-9_-]{20,80})/); if (m) return m[1]; v = String(v || "").trim(); return /^[A-Za-z0-9_-]{20,80}$/.test(v) ? v : null; }
+  function sheetSay(t, bad) { $("sheet-st").textContent = t; $("sheet-st").className = "st" + (bad ? " bad" : ""); }
+  function drawSheetbar() {
+    if (sheetCfg && document.activeElement !== $("sheet-id")) $("sheet-id").value = sheetCfg.id;
+    $("sheet-pull").disabled = !sheetCfg || !mcp || !store.ok();
+    var n = 0; server.forEach(function (c) { if (c.src && c.src.kind === "gsheet" && !c.deleted) n++; });
+    if (!mcp) sheetSay("Google Sheets isn't reachable from this view (connectors are per viewer, and only on claude.ai).", !!sheetCfg);
+    else if (!sheetCfg) sheetSay("Not connected. Paste a sheet link and press Connect.");
+    else sheetSay("Tab “" + sheetCfg.tab + "” · " + n + " linked card" + (n === 1 ? "" : "s") + ". Pull to refresh from the sheet.");
+  }
+  $("sheet-save").onclick = function () {
+    var id = sheetIdFrom($("sheet-id").value);
+    if (!id) { sheetSay("That doesn't look like a Google Sheet link or ID.", true); return; }
+    store.set("config/sheet", { id: id, tab: "Tasks", by: myId, at: Date.now() }).catch(function (e) { sheetSay(errText(e), true); });
+  };
+  $("sheet-pull").onclick = function () {
+    $("sheet-pull").disabled = true; sheetSay("Reading the sheet…");
+    pullSheet().then(function (r) { drawSheetbar(); if (r && r.noop) toast("Sheet and board already match."); })
+      .catch(function (e) { sheetSay(sheetErrText(e), true); })
+      .then(function () { $("sheet-pull").disabled = !sheetCfg || !mcp; });
+  };
+  useCap("sample").then(function (s) {
+    if (!s) { lamp("l-ai", "off", "claude · unavailable"); $("send").disabled = true; return; }
+    sample = s; lamp("l-ai", "live", "claude · ready");
+  });
+})();
+</script>
