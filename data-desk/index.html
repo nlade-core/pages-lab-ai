@@ -1,0 +1,187 @@
+<title>Data Desk</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@600;700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one column that grows down the page as the work moves on — drop, profile, question, answers, Claude Code feed, report. Ledger-blue ink on a cool paper ground. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --sunk:#e9edf3; --ink:#141a24; --muted:#5b6575; --line:#d4dae4;
+  --accent:#2f5fb3; --accent-ink:#ffffff; --soft:#dfe8f7; --bar:#2f5fb3;
+  --ok:#2c7a4a; --warn:#94610a; --bad:#b3392b; --warn-bg:#fbf0dc; --bad-bg:#f8e2de;
+  --display:"Schibsted Grotesk",ui-sans-serif,system-ui,sans-serif; --body:"Source Sans 3",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f131a; --surface:#171c25; --sunk:#12161e; --ink:#e4e9f1; --muted:#99a3b3; --line:#2a3240;
+  --accent:#7aa5ee; --accent-ink:#0c1220; --soft:#1d2940; --bar:#7aa5ee;
+  --ok:#6cc48d; --warn:#e2b24f; --bad:#ef7f6e; --warn-bg:#2f2614; --bad-bg:#35201c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f131a; --surface:#171c25; --sunk:#12161e; --ink:#e4e9f1; --muted:#99a3b3; --line:#2a3240;
+  --accent:#7aa5ee; --accent-ink:#0c1220; --soft:#1d2940; --bar:#7aa5ee;
+  --ok:#6cc48d; --warn:#e2b24f; --bad:#ef7f6e; --warn-bg:#2f2614; --bad-bg:#35201c; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:1080px;margin:0 auto;padding-block:24px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:20px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:30px;line-height:1.1}
+h2{font-size:20px}
+h3{font-size:16px}
+p{margin:0}
+.sub{color:var(--muted);max-width:65ch;margin-top:6px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.mono{font-family:var(--mono);font-size:12.5px}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.steps li{font-family:var(--mono);font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.steps li.on{background:var(--soft);color:var(--ink);border-color:var(--accent)}
+section{display:flex;flex-direction:column;gap:12px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.drop{border:2px dashed var(--line);border-radius:12px;background:var(--surface);padding:40px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--soft)}
+.drop:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.drop strong{font-family:var(--display);font-size:20px}
+label{font-weight:600;font-size:14px}
+textarea,input[type=text],select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+textarea{min-height:64px;resize:vertical}
+textarea:focus,input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.spread{justify-content:space-between}
+button{font:inherit;font-weight:600;font-size:14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 14px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.link{border:0;background:none;padding:0;color:var(--accent);font-weight:600}
+.chip{font:inherit;font-size:14px;font-weight:400;text-align:left;border-radius:99px;padding:6px 12px;background:var(--sunk)}
+.status{font-size:13px;color:var(--muted);min-height:1.2em}
+.status.err{color:var(--bad)}
+.facts{display:flex;flex-wrap:wrap;gap:8px 18px}
+.fact{display:flex;flex-direction:column}
+.fact b{font-family:var(--display);font-size:20px;font-variant-numeric:tabular-nums}
+.fact span{font-size:12px;color:var(--muted)}
+.flags{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.flags li{font-size:14px;padding:6px 10px;border-radius:6px;background:var(--sunk);border-left:3px solid var(--muted)}
+.flags li.warn{background:var(--warn-bg);border-left-color:var(--warn)}
+.flags li.bad{background:var(--bad-bg);border-left-color:var(--bad)}
+.flags li.ok{border-left-color:var(--ok)}
+.scroll{overflow-x:auto;min-width:0}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.colname{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+.type{font-family:var(--mono);font-size:11.5px;padding:1px 6px;border-radius:4px;background:var(--sunk);white-space:nowrap}
+.type.key{background:var(--soft);color:var(--accent)}
+.hist{display:flex;align-items:flex-end;gap:2px;height:28px;width:120px}
+.hist i{flex:1;background:var(--bar);border-radius:2px 2px 0 0;min-height:1px}
+.tops{display:flex;flex-direction:column;gap:2px;min-width:180px}
+.tops div{display:grid;grid-template-columns:minmax(0,1fr) 64px 36px;gap:6px;align-items:center;font-size:12.5px}
+.tops span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tops em{display:block;height:6px;background:var(--bar);border-radius:0 2px 2px 0;font-style:normal}
+.tops small{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.answer{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.answer:first-child{border-top:0;padding-top:0}
+.answer .q{font-weight:600}
+.answer .txt{white-space:pre-wrap}
+details{border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--sunk)}
+details summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.op{display:flex;flex-direction:column;gap:6px;padding-top:8px}
+.op + .op{border-top:1px dashed var(--line);margin-top:8px}
+pre{margin:0;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word;background:var(--sunk);padding:10px;border-radius:6px;max-height:340px;overflow:auto}
+.badge{font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.badge.cc{border-color:var(--accent);color:var(--accent)}
+.pick{display:flex;gap:8px;align-items:flex-start;font-weight:400}
+.pick input{margin-top:4px}
+.empty{color:var(--muted);font-size:14px;padding:10px;border:1px dashed var(--line);border-radius:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">CSV in, cited answers out</div>
+      <h1>Data Desk</h1>
+      <p class="sub">Drop your CSVs. The page profiles them right here, then Claude answers questions using checkable operations over the rows. Nothing leaves the page until you choose.</p>
+    </div>
+    <ol class="steps" id="steps" aria-label="Progress">
+      <li data-step="data" class="on">1 Data</li><li data-step="understand">2 Understand</li><li data-step="question">3 Question</li><li data-step="analyse">4 Analyse</li><li data-step="report">5 Report</li>
+    </ol>
+  </header>
+
+  <section id="landing">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose CSV files">
+      <strong>Drop CSV files here</strong>
+      <span class="muted">or click to choose. One file or several. Parsed in your browser.</span>
+      <input type="file" id="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain" multiple hidden>
+    </div>
+    <div class="panel">
+      <label for="intent">What do you want to find out? <span class="muted small">(optional)</span></label>
+      <textarea id="intent" placeholder="e.g. Which regions bring in the most revenue, and is anything off about returns?"></textarea>
+      <div class="row spread">
+        <span class="muted small">No data yet? Try a small made-up orders and customers set.</span>
+        <button id="example">Load example</button>
+      </div>
+    </div>
+    <p class="status" id="loadStatus" role="status"></p>
+  </section>
+
+  <section id="understand" hidden>
+    <div class="row spread">
+      <h2>What's in the data</h2>
+      <button class="link" id="reset">Start over</button>
+    </div>
+    <div id="profiles"></div>
+    <div id="joins"></div>
+  </section>
+
+  <section id="question" hidden>
+    <h2>What do you want to know?</h2>
+    <div class="panel">
+      <textarea id="ask" aria-label="Your question"></textarea>
+      <div class="row spread">
+        <div class="row">
+          <button class="primary" id="askBtn">Ask Claude</button>
+          <button id="stopBtn" hidden>Stop</button>
+        </div>
+        <span class="muted small">Claude reads the profile, not the rows. It runs page tools over the rows and shows each one.</span>
+      </div>
+      <div>
+        <div class="eyebrow">Suggested questions</div>
+        <div class="row" id="suggest" style="margin-top:6px"></div>
+      </div>
+      <p class="status" id="askStatus" role="status"></p>
+    </div>
+  </section>
+
+  <section id="analyse" hidden>
+    <h2>Answers</h2>
+    <div class="panel" id="answers"><p class="empty">Ask a question above. Each answer lists the operations it ran and the numbers it used.</p></div>
+
+    <div class="row spread">
+      <h2>From Claude Code</h2>
+      <span class="badge cc">live</span>
+    </div>
+    <div class="panel">
+      <p class="small muted">For heavier work, send the data to this page's store. A Claude Code session reads it, runs pandas, and posts results here.</p>
+      <div id="share"></div>
+      <p class="status" id="shareStatus" role="status"></p>
+      <div id="feed"><p class="empty">No analyses from Claude Code yet.</p></div>
+    </div>
+  </section>
+
+  <section id="report" hidden>
+    <h2>Report</h2>
+    <div class="panel">
+      <p class="small muted">Pick the analyses to include. Data-quality caveats from the profile are added automatically. Preview first; the Claude Doc is created only when you press Create.</p>
+      <div id="picks"></div>
+      <div class="row">
+        <button id="previewBtn">Preview report</button>
+        <button class="primary" id="createBtn" disabled>Create Claude Doc</button>
+      </div>
+      <p class="status" id="reportStatus" role="status"></p>
+      <pre id="reportPreview" hidden></pre>
+    </div>
+  </section>
+</div>
+<script src="app.js"></script>

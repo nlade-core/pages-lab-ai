@@ -1,0 +1,230 @@
+<title>Frame Probe</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a test report. One row per probe: name, verdict pill, measured detail. Summary line on top. */
+:root {
+  --bg: #eff0f3; --surface: #ffffff; --sunk: #f6f7f9; --ink: #191d26; --muted: #5d6474; --line: #d5d9e1;
+  --accent: #4b48c9; --accent-ink: #ffffff; --pass: #1f7f4e; --fail: #b8382f; --part: #9a6a0e;
+  --font-display: "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #101219; --surface: #171a23; --sunk: #12151c; --ink: #e5e7ee; --muted: #9aa1b2; --line: #2a2f3c;
+  --accent: #9b98ff; --accent-ink: #101219; --pass: #55cc8d; --fail: #f27a70; --part: #e2b04f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #101219; --surface: #171a23; --sunk: #12151c; --ink: #e5e7ee; --muted: #9aa1b2; --line: #2a2f3c;
+  --accent: #9b98ff; --accent-ink: #101219; --pass: #55cc8d; --fail: #f27a70; --part: #e2b04f; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body); }
+main { max-width: 960px; margin: 0 auto; padding-block: 26px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; }
+h1 { font-family: var(--font-display); font-size: clamp(1.6rem, 3vw, 2.1rem); margin: 0; }
+h2 { font-family: var(--font-display); font-size: 1.05rem; margin: 0; }
+p { margin: 0; }
+code { font-family: var(--font-mono); font-size: 0.82rem; }
+.lede { color: var(--muted); max-width: 70ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: 600 0.86rem var(--font-body); border-radius: 8px; padding: 8px 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.summary { font: 500 0.82rem var(--font-mono); color: var(--muted); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 0; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; vertical-align: top; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+th { font: 500 0.72rem var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+td.name { font-weight: 600; white-space: nowrap; }
+td.name small { display: block; font-weight: 400; color: var(--muted); font-size: 0.78rem; white-space: normal; max-width: 26ch; }
+td.detail { font: 0.8rem/1.5 var(--font-mono); color: var(--muted); overflow-wrap: anywhere; min-width: 18ch; }
+.pill { font: 600 0.72rem var(--font-mono); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+.pill[data-v="pass"] { color: var(--pass); } .pill[data-v="fail"] { color: var(--fail); } .pill[data-v="partial"] { color: var(--part); } .pill[data-v="…"] { color: var(--muted); }
+.llm { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
+.llm textarea { font: inherit; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; box-sizing: border-box; min-height: 60px; resize: vertical; }
+.out { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; min-height: 40px; }
+.note { font-size: 0.84rem; color: var(--muted); }
+</style>
+
+<main>
+  <header style="display:grid;gap:10px">
+    <h1>Frame Probe</h1>
+    <p class="lede">What the artifact's locked-down frame actually lets a page do on this device: WebGPU compute, WebAssembly, threads, workers, WebGL and the browser's built-in language model. Each probe runs for real and reports what it measured.</p>
+    <div class="bar"><button class="primary" id="run">Run probes</button><button id="copy" disabled>Copy results</button><span class="summary" id="summary">Not run yet.</span></div>
+  </header>
+
+  <div class="card"><table>
+    <thead><tr><th>Probe</th><th>Result</th><th>Measured</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+
+  <section class="llm">
+    <h2>Built-in model test</h2>
+    <p class="note">If Chrome's on-device model (<code>LanguageModel</code>, Gemini Nano) is reachable from inside the frame, this sends it one prompt. It's the same API your built-in-chat page uses.</p>
+    <textarea id="lm-q" aria-label="Prompt">In one sentence, what is WebGPU?</textarea>
+    <div class="bar"><button id="lm-go" disabled>Ask the on-device model</button><span class="note" id="lm-note">Run the probes first.</span></div>
+    <div class="out" id="lm-out" hidden></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var PROBES = [
+    ["webgpu", "WebGPU adapter", "navigator.gpu, adapter and device"],
+    ["compute", "WebGPU compute", "adds two 4M-float arrays on the GPU and checks the answer"],
+    ["webgl", "WebGL 2", "context and renderer string"],
+    ["wasm", "WebAssembly", "compiles and runs a tiny module"],
+    ["threads", "Threads", "cross-origin isolation and SharedArrayBuffer"],
+    ["worker", "Web Worker", "worker from a blob: URL"],
+    ["offscreen", "OffscreenCanvas", "canvas usable in workers"],
+    ["lm", "Built-in language model", "Chrome's LanguageModel (Gemini Nano)"],
+    ["storage", "Storage", "quota estimate and Cache API"],
+    ["device", "Device", "cores and memory hint"]
+  ];
+  var results = {};
+  PROBES.forEach(function (p) {
+    var tr = document.createElement("tr"); tr.id = "row-" + p[0];
+    var a = document.createElement("td"); a.className = "name"; a.textContent = p[1];
+    var sm = document.createElement("small"); sm.textContent = p[2]; a.appendChild(sm);
+    var b = document.createElement("td"); var pill = document.createElement("span"); pill.className = "pill"; pill.dataset.v = "…"; pill.textContent = "not run"; b.appendChild(pill);
+    var c = document.createElement("td"); c.className = "detail"; c.textContent = "";
+    tr.appendChild(a); tr.appendChild(b); tr.appendChild(c); $("rows").appendChild(tr);
+  });
+  function set(id, verdict, detail) {
+    results[id] = { verdict: verdict, detail: detail };
+    var tr = $("row-" + id); var pill = tr.querySelector(".pill");
+    pill.dataset.v = verdict; pill.textContent = verdict;
+    tr.querySelector(".detail").textContent = detail;
+  }
+  function msg(e) { return e && e.message ? e.message : String(e); }
+  function timeout(p, ms, what) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error(what + " timed out after " + ms / 1000 + " s")); }, ms); })]); }
+
+  var device = null;
+  function probeWebGPU() {
+    if (!("gpu" in navigator)) { set("webgpu", "fail", "navigator.gpu is missing: this browser or frame has no WebGPU."); return Promise.resolve(); }
+    return timeout(navigator.gpu.requestAdapter({ powerPreference: "high-performance" }), 8000, "requestAdapter").then(function (ad) {
+      if (!ad) { set("webgpu", "fail", "navigator.gpu exists but requestAdapter() returned null (blocked by the frame's policy, or no usable GPU)."); return; }
+      var info = ad.info || {};
+      var feats = Array.from(ad.features || []);
+      return ad.requestDevice().then(function (d) {
+        device = d;
+        set("webgpu", "pass", [info.vendor, info.architecture, info.description].filter(Boolean).join(" · ") +
+          (feats.length ? " · features: " + feats.join(", ") : "") +
+          " · maxBufferSize " + Math.round(ad.limits.maxBufferSize / 1048576) + " MB, maxStorageBinding " + Math.round(ad.limits.maxStorageBufferBindingSize / 1048576) + " MB" +
+          (feats.indexOf("shader-f16") >= 0 ? " · f16 shaders available (what WebLLM wants)" : " · no shader-f16"));
+      });
+    }).catch(function (e) { set("webgpu", "fail", msg(e)); });
+  }
+  function probeCompute() {
+    if (!device) { set("compute", "fail", "Skipped: no WebGPU device."); return Promise.resolve(); }
+    var N = 1 << 22, bytes = N * 4;
+    var a = new Float32Array(N), b = new Float32Array(N);
+    for (var i = 0; i < N; i++) { a[i] = i % 1000; b[i] = (i * 7) % 1000; }
+    var code = "@group(0) @binding(0) var<storage, read> a: array<f32>;\n@group(0) @binding(1) var<storage, read> b: array<f32>;\n@group(0) @binding(2) var<storage, read_write> c: array<f32>;\n@compute @workgroup_size(256) fn main(@builtin(global_invocation_id) id: vec3<u32>) { let i = id.x; if (i < arrayLength(&c)) { c[i] = a[i] + b[i] * 2.0; } }";
+    try {
+      var mk = function (data, usage) { var buf = device.createBuffer({ size: bytes, usage: usage, mappedAtCreation: !!data }); if (data) { new Float32Array(buf.getMappedRange()).set(data); buf.unmap(); } return buf; };
+      var S = GPUBufferUsage;
+      var ga = mk(a, S.STORAGE), gb = mk(b, S.STORAGE), gc = mk(null, S.STORAGE | S.COPY_SRC), rd = mk(null, S.MAP_READ | S.COPY_DST);
+      var pipe = device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code: code }), entryPoint: "main" } });
+      var bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ga } }, { binding: 1, resource: { buffer: gb } }, { binding: 2, resource: { buffer: gc } }] });
+      var t0 = performance.now();
+      var enc = device.createCommandEncoder(); var pass = enc.beginComputePass(); pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(N / 256)); pass.end();
+      enc.copyBufferToBuffer(gc, 0, rd, 0, bytes); device.queue.submit([enc.finish()]);
+      return rd.mapAsync(GPUMapMode.READ).then(function () {
+        var ms = performance.now() - t0;
+        var c = new Float32Array(rd.getMappedRange()); var bad = 0;
+        for (var j = 0; j < N; j += 997) if (c[j] !== a[j] + b[j] * 2) bad++;
+        rd.unmap();
+        var t1 = performance.now(); var cpu = new Float32Array(N); for (var k = 0; k < N; k++) cpu[k] = a[k] + b[k] * 2; var cms = performance.now() - t1;
+        set("compute", bad ? "fail" : "pass", (bad ? bad + " wrong values. " : "Correct. ") + "GPU incl. upload/readback " + ms.toFixed(1) + " ms; same loop on CPU " + cms.toFixed(1) + " ms (4,194,304 elements).");
+      });
+    } catch (e) { set("compute", "fail", msg(e)); return Promise.resolve(); }
+  }
+  function probeWebGL() {
+    try {
+      var gl = document.createElement("canvas").getContext("webgl2");
+      if (!gl) return set("webgl", "fail", "No WebGL 2 context.");
+      var ext = gl.getExtension("WEBGL_debug_renderer_info");
+      set("webgl", "pass", ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    } catch (e) { set("webgl", "fail", msg(e)); }
+  }
+  function probeWasm() {
+    // (module (func (export "add") (param i32 i32) (result i32) local.get 0 local.get 1 i32.add))
+    var bytes = new Uint8Array([0,97,115,109,1,0,0,0,1,7,1,96,2,127,127,1,127,3,2,1,0,7,7,1,3,97,100,100,0,0,10,9,1,7,0,32,0,32,1,106,11]);
+    return WebAssembly.instantiate(bytes).then(function (r) {
+      var v = r.instance.exports.add(20, 22);
+      set("wasm", v === 42 ? "pass" : "fail", "add(20, 22) = " + v + ". Compiling WASM is allowed by the frame's security policy.");
+    }).catch(function (e) { set("wasm", "fail", msg(e) + " (the frame's security policy may forbid WASM compilation)"); });
+  }
+  function probeThreads() {
+    var iso = !!window.crossOriginIsolated, sab = typeof SharedArrayBuffer === "function";
+    set("threads", iso && sab ? "pass" : "partial", "crossOriginIsolated: " + iso + " · SharedArrayBuffer: " + sab + (iso ? "" : ". Without isolation, multi-threaded WASM (fast ONNX, llama.cpp-wasm) falls back to one thread."));
+  }
+  function probeWorker() {
+    return new Promise(function (resolve) {
+      try {
+        var url = URL.createObjectURL(new Blob(["onmessage=function(e){postMessage(e.data*2)}"], { type: "text/javascript" }));
+        var w = new Worker(url); var t = setTimeout(function () { set("worker", "fail", "No reply within 3 s."); w.terminate(); resolve(); }, 3000);
+        w.onmessage = function (e) { clearTimeout(t); set("worker", e.data === 42 ? "pass" : "fail", "Blob worker replied " + e.data + " to 21."); w.terminate(); resolve(); };
+        w.onerror = function (e) { clearTimeout(t); set("worker", "fail", (e && e.message) || "Worker failed to start (blocked by the frame's policy?)."); resolve(); };
+        w.postMessage(21);
+      } catch (e) { set("worker", "fail", msg(e)); resolve(); }
+    });
+  }
+  function probeOffscreen() { set("offscreen", typeof OffscreenCanvas === "function" ? "pass" : "fail", typeof OffscreenCanvas === "function" ? "Available." : "Not available."); }
+  var LM = null;
+  function probeLM() {
+    var api = window.LanguageModel || (window.ai && window.ai.languageModel);
+    if (!api) { set("lm", "fail", "No LanguageModel API in this browser or frame. Needs desktop Chrome with on-device AI, and the frame must be allowed to use it."); return Promise.resolve(); }
+    var check = api.availability ? api.availability() : (api.capabilities ? api.capabilities().then(function (c) { return c.available; }) : Promise.resolve("unknown"));
+    return timeout(check, 8000, "availability()").then(function (a) {
+      LM = api;
+      var ok = a === "available" || a === "readily";
+      set("lm", ok ? "pass" : "partial", "availability(): " + a + (ok ? "" : ". 'downloadable' or 'downloading' means the model isn't on this device yet; 'unavailable' means the frame or device can't use it."));
+      $("lm-go").disabled = !(ok || a === "downloadable" || a === "downloading");
+      $("lm-note").textContent = ok ? "Ready." : "Availability: " + a;
+    }).catch(function (e) { set("lm", "fail", msg(e)); });
+  }
+  function probeStorage() {
+    var est = navigator.storage && navigator.storage.estimate ? navigator.storage.estimate() : Promise.resolve(null);
+    return est.then(function (q) {
+      var caches_ = typeof caches !== "undefined";
+      set("storage", q ? "pass" : "partial", (q ? "quota ≈ " + Math.round(q.quota / 1073741824 * 10) / 10 + " GB, used " + Math.round(q.usage / 1048576) + " MB" : "no estimate") + " · Cache API: " + caches_ + ". Large model weights would be cached here, per artifact.");
+    }).catch(function (e) { set("storage", "partial", msg(e)); });
+  }
+  function probeDevice() {
+    set("device", "pass", (navigator.hardwareConcurrency || "?") + " logical cores · deviceMemory hint: " + (navigator.deviceMemory ? navigator.deviceMemory + " GB (capped at 8)" : "not exposed") + " · " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, ""));
+  }
+
+  $("run").onclick = function () {
+    $("run").disabled = true; $("summary").textContent = "Running…";
+    Object.keys(results).forEach(function (k) { delete results[k]; });
+    probeWebGPU().then(probeCompute).then(function () { probeWebGL(); return probeWasm(); }).then(function () { probeThreads(); return probeWorker(); })
+      .then(function () { probeOffscreen(); return probeLM(); }).then(probeStorage).then(probeDevice)
+      .then(function () {
+        var v = Object.keys(results).map(function (k) { return results[k].verdict; });
+        var n = function (x) { return v.filter(function (y) { return y === x; }).length; };
+        $("summary").textContent = n("pass") + " passed · " + n("partial") + " partial · " + n("fail") + " failed";
+        $("run").disabled = false; $("copy").disabled = false;
+      });
+  };
+  $("copy").onclick = function () {
+    var text = PROBES.map(function (p) { var r = results[p[0]] || {}; return p[1] + ": " + (r.verdict || "not run") + " — " + (r.detail || ""); }).join("\n");
+    (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text) : Promise.reject())
+      .then(function () { $("summary").textContent = "Copied. Paste it into the chat."; })
+      .catch(function () { $("summary").textContent = "Copy was refused. Select the table text instead."; });
+  };
+  $("lm-go").onclick = function () {
+    if (!LM) return;
+    var out = $("lm-out"); out.hidden = false; out.textContent = "Starting the model (first use may download it)…";
+    $("lm-go").disabled = true;
+    LM.create({ monitor: function (m) { m.addEventListener("downloadprogress", function (e) { out.textContent = "Downloading model… " + Math.round((e.loaded || 0) * 100) + "%"; }); } })
+      .then(function (s) { var t0 = performance.now(); return s.prompt($("lm-q").value).then(function (r) { out.textContent = r + "\n\n(" + Math.round(performance.now() - t0) + " ms, on this device)"; }); })
+      .catch(function (e) { out.textContent = "The on-device model refused: " + msg(e); })
+      .then(function () { $("lm-go").disabled = false; });
+  };
+})();
+</script>

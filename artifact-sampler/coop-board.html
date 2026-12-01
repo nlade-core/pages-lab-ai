@@ -1,0 +1,215 @@
+<title>Co-op Board</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: three columns of cards, a status strip for Claude on top, and the shared activity log on the right (below on phones). */
+:root {
+  --bg: #eef0f2; --surface: #ffffff; --sunk: #f6f7f8; --ink: #1a1f24; --muted: #5c6670; --line: #d4d9de;
+  --you: #2b5fc7; --claude: #b4572e; --accent-ink: #ffffff; --ok: #237a4b; --bad: #b3372f;
+  --font-display: "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1215; --surface: #171b20; --sunk: #12161a; --ink: #e5e9ed; --muted: #98a3ad; --line: #2a3138;
+  --you: #7ea4ff; --claude: #e8906a; --accent-ink: #0f1215; --ok: #58c98c; --bad: #f27a70; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1215; --surface: #171b20; --sunk: #12161a; --ink: #e5e9ed; --muted: #98a3ad; --line: #2a3138;
+  --you: #7ea4ff; --claude: #e8906a; --accent-ink: #0f1215; --ok: #58c98c; --bad: #f27a70; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); }
+main { max-width: 1240px; margin: 0 auto; padding-block: 22px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 14px; }
+h1 { font-family: var(--font-display); font-size: clamp(1.5rem, 3vw, 2rem); margin: 0; }
+h2 { font-family: var(--font-display); font-size: 0.95rem; margin: 0; display: flex; justify-content: space-between; align-items: baseline; }
+h2 span { font: 500 0.75rem var(--font-mono); color: var(--muted); }
+p { margin: 0; }
+code { font-family: var(--font-mono); font-size: 0.82rem; }
+.lede { color: var(--muted); max-width: 72ch; font-size: 0.92rem; }
+.claude-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--claude); border-radius: 8px; padding: 9px 12px; }
+.claude-bar b { color: var(--claude); font-weight: 600; }
+.claude-bar .st { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.claude-bar .ago { font: 0.74rem var(--font-mono); color: var(--muted); }
+.why { font-size: 0.86rem; color: var(--muted); background: var(--sunk); border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.col { background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; min-width: 0; align-content: start; }
+.cards { display: grid; gap: 8px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; display: grid; gap: 6px; border-left: 3px solid var(--you); }
+.card.by-claude { border-left-color: var(--claude); }
+.card .t { overflow-wrap: anywhere; }
+.card .note { font-size: 0.84rem; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; }
+.card .meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.card .who { font: 0.72rem var(--font-mono); color: var(--muted); }
+.card .who.c { color: var(--claude); }
+.card .acts { display: flex; gap: 2px; }
+.card button { font: 500 0.78rem var(--font-body); padding: 2px 7px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer; }
+.card button:hover { border-color: var(--line); color: var(--ink); }
+.flash { animation: flash 1.4s ease-out; }
+@keyframes flash { 0% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--claude) 60%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.empty { font-size: 0.84rem; color: var(--muted); text-align: center; padding: 12px 6px; border: 1px dashed var(--line); border-radius: 8px; }
+form.add { display: flex; gap: 6px; }
+form.add input { flex: 1; min-width: 0; font: inherit; font-size: 0.88rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; }
+button.btn { font: 600 0.84rem var(--font-body); border-radius: 7px; padding: 6px 11px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--you); border-color: var(--you); color: var(--accent-ink); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+.log { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
+.log ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 520px; overflow: auto; }
+.log li { font-size: 0.84rem; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.log li .w { font: 600 0.72rem var(--font-mono); padding-top: 2px; }
+.log li .w.you { color: var(--you); } .log li .w.claude { color: var(--claude); }
+.log li .x { overflow-wrap: anywhere; } .log li .x small { color: var(--muted); font-family: var(--font-mono); margin-left: 4px; }
+.status { font: 0.76rem var(--font-mono); color: var(--muted); }
+.status.err { color: var(--bad); }
+</style>
+
+<main>
+  <header style="display:grid;gap:8px">
+    <h1>Co-op Board</h1>
+    <p class="lede">You and Claude share one board. The page only draws what's in the shared data. Your clicks write to it, and Claude edits the same data from its chat session, so nobody operates the page by screenshot. Blue edge: changed by you. Orange edge: changed by Claude.</p>
+  </header>
+
+  <div class="claude-bar" aria-live="polite"><b>Claude</b><span class="st" id="cstatus">Not connected to this board yet.</span><span class="ago" id="cago"></span><button class="btn" id="send" hidden>Send board to Claude</button></div>
+  <p class="why" id="why" hidden></p>
+
+  <div class="layout">
+    <div class="cols" id="cols"></div>
+    <aside class="log">
+      <h2>Activity <span id="lcount"></span></h2>
+      <ul id="log"><li class="empty" style="display:block">Nothing yet. Add a card or move one; Claude sees these events.</li></ul>
+      <p class="status" id="status"></p>
+    </aside>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var COLS = [["todo", "To do"], ["doing", "Doing"], ["done", "Done"]];
+  var db = null, user = null, room = null, myId = null, cards = [], seen = {}, names = {};
+  function useCap(n) { try { if (window.claude && typeof window.claude.use === "function") return Promise.resolve(window.claude.use(n)).catch(function () { return null; }); } catch (e) {} return Promise.resolve(null); }
+  function status(t, err) { $("status").textContent = t || ""; $("status").classList.toggle("err", !!err); }
+  function errText(e) { return e ? (e.code ? e.code + ": " : "") + (e.message || String(e)) : "failed"; }
+  function ago(ms) { var s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? s + "s ago" : s < 3600 ? Math.round(s / 60) + "m ago" : Math.round(s / 3600) + "h ago"; }
+
+  // columns shell, drawn before any data
+  COLS.forEach(function (c) {
+    var col = document.createElement("section"); col.className = "col"; col.dataset.col = c[0];
+    var h = document.createElement("h2"); h.textContent = c[1]; var n = document.createElement("span"); n.id = "n-" + c[0]; h.appendChild(n);
+    var list = document.createElement("div"); list.className = "cards"; list.id = "list-" + c[0];
+    col.appendChild(h); col.appendChild(list);
+    if (c[0] === "todo") {
+      var f = document.createElement("form"); f.className = "add";
+      var i = document.createElement("input"); i.id = "new-card"; i.maxLength = 120; i.placeholder = "Add a card"; i.setAttribute("aria-label", "New card title");
+      var b = document.createElement("button"); b.className = "btn primary"; b.type = "submit"; b.textContent = "Add";
+      f.appendChild(i); f.appendChild(b); col.appendChild(f);
+      f.addEventListener("submit", function (ev) { ev.preventDefault(); addCard(i.value); i.value = ""; });
+    }
+    $("cols").appendChild(col);
+  });
+  function renderCards() {
+    COLS.forEach(function (c) {
+      var list = $("list-" + c[0]); list.textContent = "";
+      var mine = cards.filter(function (x) { return x.column === c[0]; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+      $("n-" + c[0]).textContent = mine.length;
+      if (!mine.length) { var e = document.createElement("div"); e.className = "empty"; e.textContent = c[0] === "todo" ? "No cards. Add one below, or ask Claude to." : "Empty"; list.appendChild(e); }
+      mine.forEach(function (x) {
+        var el = document.createElement("article"); el.className = "card" + (x.by === "claude" ? " by-claude" : "");
+        var t = document.createElement("div"); t.className = "t"; t.textContent = String(x.title || "Untitled"); el.appendChild(t);
+        if (x.note) { var n = document.createElement("div"); n.className = "note"; n.textContent = String(x.note); el.appendChild(n); }
+        var meta = document.createElement("div"); meta.className = "meta";
+        var who = document.createElement("span"); who.className = "who" + (x.by === "claude" ? " c" : "");
+        who.textContent = (x.by === "claude" ? "Claude" : (x.by === myId ? "you" : "someone")) + (x.updatedAt ? " · " + ago(x.updatedAt) : "");
+        var acts = document.createElement("span"); acts.className = "acts";
+        var idx = COLS.findIndex(function (k) { return k[0] === x.column; });
+        if (idx > 0) acts.appendChild(btn("←", "Move " + x.title + " left", function () { move(x, COLS[idx - 1][0]); }));
+        if (idx < COLS.length - 1) acts.appendChild(btn("→", "Move " + x.title + " right", function () { move(x, COLS[idx + 1][0]); }));
+        acts.appendChild(btn("×", "Delete " + x.title, function () { remove(x); }));
+        meta.appendChild(who); meta.appendChild(acts); el.appendChild(meta);
+        var sig = x.column + "|" + x.title + "|" + x.note + "|" + x.updatedAt;
+        if (seen[x.id] !== undefined && seen[x.id] !== sig && x.by === "claude") el.classList.add("flash");
+        seen[x.id] = sig;
+        list.appendChild(el);
+      });
+    });
+  }
+  function btn(label, aria, fn) { var b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-label", aria); b.onclick = fn; return b; }
+
+  function logEvent(type, card, extra) {
+    if (!db) return;
+    var e = { type: type, cardId: card.id || null, title: String(card.title || ""), by: myId || "unknown", at: Date.now() };
+    if (extra) Object.keys(extra).forEach(function (k) { e[k] = extra[k]; });
+    db.collection("events").add(e).catch(function (err) { status("Couldn't log event: " + errText(err), true); });
+  }
+  function addCard(title) {
+    title = String(title || "").trim().slice(0, 120); if (!title || !db) return;
+    var id = "c" + Date.now().toString(36);
+    var doc = { title: title, column: "todo", order: Date.now(), by: myId || "unknown", updatedAt: Date.now() };
+    db.collection("cards").doc(id).set(doc).then(function () { logEvent("added", { id: id, title: title }); })
+      .catch(function (e) { status("Couldn't add: " + errText(e), true); });
+  }
+  function move(x, to) {
+    var from = x.column;
+    db.collection("cards").doc(x.id).update({ column: to, order: Date.now(), by: myId || "unknown", updatedAt: Date.now() })
+      .then(function () { logEvent("moved", x, { from: from, to: to }); })
+      .catch(function (e) { status("Couldn't move: " + errText(e), true); });
+  }
+  function remove(x) {
+    db.collection("cards").doc(x.id).delete().then(function () { logEvent("deleted", x); })
+      .catch(function (e) { status("Couldn't delete: " + errText(e), true); });
+  }
+
+  function renderLog(events) {
+    var ul = $("log"); ul.textContent = "";
+    $("lcount").textContent = events.length ? events.length + " latest" : "";
+    if (!events.length) { var e0 = document.createElement("li"); e0.className = "empty"; e0.style.display = "block"; e0.textContent = "Nothing yet. Add a card or move one; Claude sees these events."; ul.appendChild(e0); return; }
+    events.forEach(function (e) {
+      var li = document.createElement("li");
+      var w = document.createElement("span"); var isC = e.by === "claude";
+      w.className = "w " + (isC ? "claude" : "you"); w.textContent = isC ? "Claude" : (e.by === myId ? "You" : "Other");
+      var x = document.createElement("span"); x.className = "x";
+      var verb = e.type === "moved" ? "moved “" + e.title + "” " + (e.from || "?") + " → " + (e.to || "?") : e.type === "added" ? "added “" + e.title + "”" : e.type === "deleted" ? "deleted “" + e.title + "”" : e.type === "note" ? "noted on “" + e.title + "”" : String(e.type || "did something") + (e.title ? " “" + e.title + "”" : "");
+      x.textContent = verb; var sm = document.createElement("small"); sm.textContent = e.at ? ago(e.at) : ""; x.appendChild(sm);
+      li.appendChild(w); li.appendChild(x); ul.appendChild(li);
+    });
+  }
+
+  Promise.all([useCap("db"), useCap("user")]).then(function (r) {
+    db = r[0]; user = r[1];
+    if (!db) { $("why").textContent = "The shared board isn't available here (signed out, a public link, or the page is open outside claude.ai)."; $("why").hidden = false; return; }
+    return (user ? user.id().catch(function () { return null; }) : Promise.resolve(null)).then(function (id) {
+      myId = id;
+      var timer = setTimeout(function () { status("The board is taking longer than usual to load."); }, 10000);
+      db.collection("cards").onSnapshot(function (s) {
+        clearTimeout(timer); if (/longer than usual/.test($("status").textContent)) status("");
+        cards = s.docs.map(function (d) { var x = Object.assign({}, d.data() || {}); x.id = d.id; return x; });
+        renderCards();
+      }, function (e) { clearTimeout(timer); status("Couldn't read cards: " + errText(e), true); });
+      db.collection("events").orderBy("at", "desc").limit(40).onSnapshot(function (s) {
+        renderLog(s.docs.map(function (d) { return d.data() || {}; }));
+      }, function (e) { status("Couldn't read activity: " + errText(e), true); });
+      db.doc("meta/claude").onSnapshot(function (d) {
+        var x = d.exists ? (d.data() || {}) : null;
+        $("cstatus").textContent = x && x.status ? String(x.status) : "Not connected to this board yet.";
+        $("cago").textContent = x && x.at ? ago(x.at) : "";
+      }, function () {});
+    });
+  });
+  setInterval(function () { if (cards.length) renderCards(); }, 30000);
+
+  useCap("room").then(function (r) {
+    room = r; if (!room || typeof room.sendToClaudeSession !== "function") return;
+    var b = $("send"); b.hidden = false;
+    b.onclick = function () {
+      var snap = { label: "Co-op Board snapshot", columns: {} };
+      COLS.forEach(function (c) { snap.columns[c[0]] = cards.filter(function (x) { return x.column === c[0]; }).map(function (x) { return { id: x.id, title: x.title, note: x.note || "" }; }); });
+      room.sendToClaudeSession(snap).then(function (s) { status(s.to === "pane" ? "Board attached to the chat beside this page. Add your message and send." : "Board sent to Claude."); })
+        .catch(function (e) { status("Couldn't send: " + errText(e), true); });
+    };
+  });
+})();
+</script>

@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>pages-lab-ai — screen capture + Gemini Nano</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  img, picture, video, canvas, svg { display: block; max-width: 100%; }
+  input, button, textarea, select { font: inherit; }
+  p, h1, h2, h3 { overflow-wrap: break-word; }
+
+  :root {
+    --bg: #ffffff;
+    --fg: #111111;
+    --muted: #555555;
+    --border: #dddddd;
+    --accent: #0a58ca;
+    --accent-fg: #ffffff;
+    --panel: #f6f8fa;
+    --ok: #1a7f37;
+    --warn: #9a6700;
+    --bad: #cf222e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --fg: #e6edf3;
+      --muted: #9aa4af;
+      --border: #30363d;
+      --accent: #6ea8fe;
+      --accent-fg: #0d1117;
+      --panel: #161b22;
+      --ok: #3fb950;
+      --warn: #d29922;
+      --bad: #ff7b72;
+    }
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    line-height: 1.5;
+    padding: 3rem 1.5rem;
+  }
+
+  .layout { max-width: 760px; margin: 0 auto; }
+
+  h1 { font-size: 1.6rem; margin-bottom: 0.35rem; }
+  h2 { font-size: 1.05rem; margin-bottom: 0.6rem; }
+  .tagline { color: var(--muted); margin-bottom: 0.5rem; }
+  .subnote { color: var(--muted); font-size: 0.85rem; margin-bottom: 1.5rem; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  button {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border: none;
+    border-radius: 6px;
+    padding: 0.6rem 1.1rem;
+    cursor: pointer;
+    font-size: 0.95rem;
+  }
+  button:hover { opacity: 0.9; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.secondary {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--border);
+  }
+
+  .cap-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.6rem 0;
+    font-size: 0.9rem;
+  }
+  .cap-status { font-weight: 600; font-size: 0.8rem; padding: 0.15rem 0.5rem; border-radius: 4px; }
+  .cap-status.available { color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent); }
+  .cap-status.downloadable { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
+  .cap-status.unavailable, .cap-status.missing { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
+
+  .controls { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+
+  #interval-select {
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.55rem 0.6rem;
+  }
+
+  .live-strip { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .badge {
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .badge.on { color: var(--ok); border-color: var(--ok); }
+  .badge.off { color: var(--bad); border-color: var(--bad); }
+
+  #screen-video {
+    width: 100%;
+    max-height: 220px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #000;
+    margin-bottom: 1rem;
+    display: none;
+  }
+
+  .frame-row { display: flex; gap: 1rem; align-items: flex-start; margin-bottom: 1rem; }
+  #last-frame {
+    width: 140px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #000;
+    display: none;
+  }
+  .frame-note { font-size: 0.78rem; color: var(--muted); max-width: 320px; }
+
+  #log { display: flex; flex-direction: column-reverse; gap: 0.5rem; max-height: 360px; overflow-y: auto; }
+  .log-entry {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.7rem 0.9rem;
+    font-size: 0.92rem;
+  }
+  .log-entry .meta { color: var(--muted); font-size: 0.75rem; margin-bottom: 0.25rem; display: flex; gap: 0.6rem; flex-wrap: wrap; }
+  .log-entry.error { border-color: var(--bad); color: var(--bad); }
+  .log-entry .meta .visible-tag { color: var(--ok); }
+  .log-entry .meta .hidden-tag { color: var(--warn); }
+
+  .note { color: var(--muted); font-size: 0.85rem; }
+  .demo-disabled { opacity: 0.55; }
+
+  ul.reality-check { padding-left: 1.2rem; font-size: 0.9rem; }
+  ul.reality-check li { margin-bottom: 0.55rem; }
+</style>
+</head>
+<body>
+  <div class="layout">
+    <h1>Screen capture + Gemini Nano</h1>
+    <p class="tagline">
+      Share your screen, pick an interval. On-device Gemini Nano writes a one-sentence description
+      of each captured frame; the frame itself is discarded immediately after — only the text
+      persists in the log below.
+    </p>
+    <p class="subnote">
+      Chrome desktop only. Everything runs on-device: nothing here is uploaded anywhere, there is no
+      server in this page at all. Part of <a href="../">pages-lab-ai</a> —
+      <a href="https://github.com/nlade-core/pages-lab-ai" target="_blank" rel="noopener">source</a>.
+    </p>
+
+    <div class="panel">
+      <div class="cap-row">
+        <span>Prompt API (LanguageModel)</span>
+        <span class="cap-status" id="cap-status">checking…</span>
+      </div>
+    </div>
+
+    <div class="panel" id="capture-panel">
+      <div class="controls">
+        <button id="start-btn">Share screen &amp; start</button>
+        <button class="secondary" id="stop-btn" style="display:none;">Stop</button>
+        <select id="interval-select">
+          <option value="5000">every 5s</option>
+          <option value="10000" selected>every 10s</option>
+          <option value="30000">every 30s</option>
+          <option value="60000">every 60s</option>
+        </select>
+      </div>
+
+      <div class="live-strip" id="live-strip" style="display:none;">
+        <span class="badge" id="tab-badge">tab: visible</span>
+        <span class="badge" id="track-badge">capture: live</span>
+      </div>
+
+      <video id="screen-video" autoplay playsinline muted></video>
+      <canvas id="capture-canvas" style="display:none;"></canvas>
+
+      <div class="frame-row">
+        <img id="last-frame" alt="most recent captured frame">
+        <p class="frame-note" id="frame-note">
+          The current frame shows here only as a preview while it's being described, then gets
+          overwritten by the next one. It is never added to the log and never leaves this page.
+        </p>
+      </div>
+
+      <div id="log"></div>
+      <p class="note" id="status-note"></p>
+    </div>
+
+    <div class="panel">
+      <h2>Background reality check</h2>
+      <ul class="reality-check">
+        <li>
+          <strong>Switching to another app keeps it running.</strong> Pick "Entire Screen" in the
+          share picker, then switch away — the capture loop above keeps logging entries. Each entry
+          is stamped with whether this tab was visible or hidden at capture time, so you can confirm
+          it empirically rather than take it on faith.
+        </li>
+        <li>
+          <strong>Timer drift is measured, not assumed.</strong> Each log entry shows the real elapsed
+          time since the previous one. Chrome throttles timers in backgrounded tabs under some
+          conditions; if that's happening here, the elapsed time will visibly drift away from the
+          interval you picked. Whether it does is a question for real Chrome, not something asserted
+          on this page.
+        </li>
+        <li>
+          <strong>Closing the tab or the browser ends it, always.</strong> There is no way to keep
+          this running with the page gone. A service worker cannot pick up where it left off —
+          <code>getDisplayMedia</code>/<code>getUserMedia</code> only exist in a document context, not
+          in a service worker, so there is no route to true background-without-a-tab execution here.
+        </li>
+        <li>
+          <strong>The share indicator cannot be hidden.</strong> For as long as capture is active,
+          Chrome shows its own persistent "sharing" UI (a border around the shared source, a bar with
+          a Stop button). That's a platform guarantee, not a setting — no code on this page can
+          suppress it, which is the point: it exists specifically so screen capture can't be covert.
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <script type="module">
+    const capStatus = document.getElementById('cap-status');
+    const startBtn = document.getElementById('start-btn');
+    const stopBtn = document.getElementById('stop-btn');
+    const intervalSelect = document.getElementById('interval-select');
+    const screenVideo = document.getElementById('screen-video');
+    const captureCanvas = document.getElementById('capture-canvas');
+    const lastFrame = document.getElementById('last-frame');
+    const logEl = document.getElementById('log');
+    const statusNote = document.getElementById('status-note');
+    const liveStrip = document.getElementById('live-strip');
+    const tabBadge = document.getElementById('tab-badge');
+    const trackBadge = document.getElementById('track-badge');
+    const capturePanel = document.getElementById('capture-panel');
+
+    // Same hang-protection as chrome-ai/webcam-nano: availability() has been
+    // observed to hang indefinitely rather than resolve or reject in some
+    // environments.
+    function withTimeout(promise, ms) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timed out')), ms)),
+      ]);
+    }
+
+    async function checkCapability() {
+      if (!self.LanguageModel) {
+        capStatus.textContent = 'not in this browser';
+        capStatus.classList.add('missing');
+        return false;
+      }
+      try {
+        const availability = await withTimeout(LanguageModel.availability(), 5000);
+        const usable = availability !== 'unavailable';
+        capStatus.textContent = availability === 'available' ? 'available' : usable ? 'needs download' : 'unavailable';
+        capStatus.classList.add(availability === 'available' ? 'available' : usable ? 'downloadable' : 'unavailable');
+        return usable;
+      } catch (e) {
+        capStatus.textContent = 'error: ' + e.message;
+        capStatus.classList.add('unavailable');
+        return false;
+      }
+    }
+
+    checkCapability().then((usable) => {
+      if (!usable) {
+        capturePanel.classList.add('demo-disabled');
+        startBtn.disabled = true;
+        statusNote.textContent = 'The Prompt API isn\'t available in this browser right now.';
+      }
+    });
+
+    // Each frame is its own stateless session, same reasoning as webcam-nano:
+    // a live loop feeding image after image into one growing session would
+    // eventually burn through Gemini Nano's ~9K token context.
+    const SYSTEM_PROMPT = 'You are keeping a short private log of a user\'s own screen, for the ' +
+      'user themselves, with their explicit permission. You will be shown one still frame captured ' +
+      'just now. In one short, plain, factual sentence, describe what is currently on screen -- the ' +
+      'application, its general content, or the task in progress. Do not mention that this is a ' +
+      'screenshot or image. No disclaimers or safety caveats unless something genuinely sensitive ' +
+      '(e.g. a password field, financial account numbers) is visible, in which case just note ' +
+      '"a sensitive field is visible" instead of describing it.';
+
+    const MAX_DIMENSION = 768;
+    let displayStream = null;
+    let intervalHandle = null;
+    let busy = false;
+    let lastTickAt = null;
+    let running = false;
+
+    function updateTabBadge() {
+      const hidden = document.visibilityState === 'hidden';
+      tabBadge.textContent = 'tab: ' + (hidden ? 'hidden' : 'visible');
+      tabBadge.classList.toggle('on', !hidden);
+      tabBadge.classList.toggle('off', hidden);
+    }
+    document.addEventListener('visibilitychange', updateTabBadge);
+
+    // captureFrameBlob reads the <video> element, not the stream directly --
+    // whatever's currently painted to it, downscaled once via canvas. Nothing
+    // here writes the blob anywhere; it's a local value passed straight to
+    // describeFrame and then falls out of scope.
+    async function captureFrameBlob() {
+      const w = screenVideo.videoWidth;
+      const h = screenVideo.videoHeight;
+      const scale = Math.min(1, MAX_DIMENSION / Math.max(w, h));
+      captureCanvas.width = Math.round(w * scale);
+      captureCanvas.height = Math.round(h * scale);
+      const ctx = captureCanvas.getContext('2d');
+      ctx.drawImage(screenVideo, 0, 0, captureCanvas.width, captureCanvas.height);
+      return new Promise((resolve) => captureCanvas.toBlob(resolve, 'image/jpeg', 0.85));
+    }
+
+    async function describeFrame(blob) {
+      const session = await LanguageModel.create({
+        expectedInputs: [{ type: 'image' }],
+        initialPrompts: [{ role: 'system', content: SYSTEM_PROMPT }],
+      });
+      try {
+        const t0 = performance.now();
+        const text = await session.prompt([{
+          role: 'user',
+          content: [
+            { type: 'image', value: blob },
+            { type: 'text', value: 'What is on screen right now?' },
+          ],
+        }]);
+        return { text, elapsed: performance.now() - t0 };
+      } finally {
+        session.destroy();
+      }
+    }
+
+    function addLogEntry({ text, error, elapsedSinceLast }) {
+      const wasHidden = document.visibilityState === 'hidden';
+      const row = document.createElement('div');
+      row.className = 'log-entry' + (error ? ' error' : '');
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const time = document.createElement('span');
+      time.textContent = new Date().toLocaleTimeString();
+      meta.appendChild(time);
+      const vis = document.createElement('span');
+      vis.className = wasHidden ? 'hidden-tag' : 'visible-tag';
+      vis.textContent = wasHidden ? 'tab was hidden' : 'tab was visible';
+      meta.appendChild(vis);
+      if (elapsedSinceLast != null) {
+        const drift = document.createElement('span');
+        drift.textContent = 'elapsed since last: ' + (elapsedSinceLast / 1000).toFixed(1) + 's';
+        meta.appendChild(drift);
+      }
+      row.appendChild(meta);
+      const body = document.createElement('div');
+      body.textContent = error ? 'Error: ' + text : text;
+      row.appendChild(body);
+      logEl.appendChild(row);
+    }
+
+    async function tick() {
+      if (busy || !running) return;
+      busy = true;
+      try {
+        const now = performance.now();
+        const elapsedSinceLast = lastTickAt != null ? now - lastTickAt : null;
+        lastTickAt = now;
+
+        const blob = await captureFrameBlob();
+        lastFrame.src = URL.createObjectURL(blob);
+        lastFrame.style.display = 'block';
+        statusNote.textContent = 'Describing current frame…';
+
+        const { text, elapsed } = await describeFrame(blob);
+        URL.revokeObjectURL(lastFrame.src);
+        if (!running) return;
+        addLogEntry({ text, elapsedSinceLast });
+        statusNote.textContent = 'Last inference took ' + (elapsed / 1000).toFixed(1) + 's.';
+      } catch (e) {
+        if (running) addLogEntry({ text: e.message, error: true, elapsedSinceLast: null });
+      } finally {
+        busy = false;
+      }
+    }
+
+    function stopCapture() {
+      running = false;
+      if (intervalHandle) clearInterval(intervalHandle);
+      intervalHandle = null;
+      if (displayStream) displayStream.getTracks().forEach((t) => t.stop());
+      displayStream = null;
+      lastTickAt = null;
+
+      screenVideo.style.display = 'none';
+      lastFrame.style.display = 'none';
+      liveStrip.style.display = 'none';
+      startBtn.style.display = 'inline-block';
+      stopBtn.style.display = 'none';
+      intervalSelect.disabled = false;
+      statusNote.textContent = '';
+    }
+
+    startBtn.addEventListener('click', async () => {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { width: { ideal: 1280 } },
+          audio: false,
+        });
+      } catch (e) {
+        statusNote.textContent = 'Screen share was not granted: ' + e.message;
+        return;
+      }
+
+      displayStream = stream;
+      screenVideo.srcObject = stream;
+      await new Promise((resolve) => { screenVideo.onloadedmetadata = resolve; });
+
+      // Fires if the user stops sharing via Chrome's own "Stop sharing" bar
+      // rather than this page's Stop button -- the only way capture can end
+      // without this page's own code deciding to end it.
+      stream.getVideoTracks()[0].addEventListener('ended', () => {
+        trackBadge.textContent = 'capture: ended by browser';
+        trackBadge.classList.replace('on', 'off');
+        stopCapture();
+      });
+
+      screenVideo.style.display = 'block';
+      liveStrip.style.display = 'flex';
+      trackBadge.textContent = 'capture: live';
+      trackBadge.classList.add('on');
+      updateTabBadge();
+      startBtn.style.display = 'none';
+      stopBtn.style.display = 'inline-block';
+      intervalSelect.disabled = true;
+      logEl.innerHTML = '';
+      statusNote.textContent = 'Starting…';
+
+      running = true;
+      lastTickAt = null;
+      tick();
+      intervalHandle = setInterval(tick, Number(intervalSelect.value));
+    });
+
+    stopBtn.addEventListener('click', stopCapture);
+  </script>
+</body>
+</html>

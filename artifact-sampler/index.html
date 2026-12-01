@@ -1,0 +1,820 @@
+<title>Capability Bench</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style id="css">
+/* Layout: an instrument bench. A status strip up top (one lamp per capability), then a grid of test fixtures, each wired to one claude.use() call. */
+:root {
+  --bg: #eef1f4; --surface: #ffffff; --sunk: #f5f7f9; --ink: #17202a; --muted: #586674; --line: #d3dae1;
+  --accent: #2c55c9; --accent-ink: #ffffff; --ok: #1d8350; --warn: #a76c12; --off: #7f8a96; --bad: #bf3a33;
+  --font-display: "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1319; --surface: #151c24; --sunk: #10161d; --ink: #e4e9ee; --muted: #94a1ae; --line: #29323c;
+  --accent: #7d9bff; --accent-ink: #0e1319; --ok: #4cc38a; --warn: #e2a94b; --off: #6c7783; --bad: #f2736a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1319; --surface: #151c24; --sunk: #10161d; --ink: #e4e9ee; --muted: #94a1ae; --line: #29323c;
+  --accent: #7d9bff; --accent-ink: #0e1319; --ok: #4cc38a; --warn: #e2a94b; --off: #6c7783; --bad: #f2736a; color-scheme: dark }
+
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body); }
+#root { max-width: 1180px; margin: 0 auto; padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 22px; }
+h1, h2 { font-family: var(--font-display); text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.7rem, 3.4vw, 2.3rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.15rem; font-weight: 700; }
+p { margin: 0; }
+code, .mono { font-family: var(--font-mono); font-size: 0.82rem; }
+.lede { color: var(--muted); max-width: 64ch; }
+header { display: grid; gap: 14px; }
+
+.strip { display: flex; flex-wrap: wrap; gap: 8px; }
+.lamp { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font: 500 0.78rem var(--font-mono); color: var(--muted); }
+.lamp::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--off); opacity: .45; }
+.lamp[data-s="live"] { color: var(--ink); } .lamp[data-s="live"]::before { background: var(--ok); opacity: 1; }
+.lamp[data-s="ro"]::before { background: var(--warn); opacity: 1; }
+.lamp[data-s="off"] { text-decoration: line-through; text-decoration-color: var(--off); }
+.lamp[data-s="wait"]::before { animation: blink 1.2s infinite; }
+@keyframes blink { 50% { opacity: .1; } }
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.wide { grid-column: 1 / -1; }
+@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; display: grid; gap: 14px; min-width: 0; }
+.ph { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.ph .call { color: var(--muted); }
+.caprow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chip { font: 500 0.72rem var(--font-mono); letter-spacing: .04em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; background: var(--sunk); color: var(--muted); border: 1px solid var(--line); }
+.chip[data-s="live"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.chip[data-s="ro"] { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.chip[data-s="off"] { color: var(--off); }
+.why { font-size: 0.86rem; color: var(--muted); background: var(--sunk); border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; }
+.why b { color: var(--ink); font-weight: 600; }
+.panel[data-off] .body { opacity: .45; pointer-events: none; }
+.sub { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sub:first-of-type { border-top: 0; padding-top: 0; }
+
+label { font-size: 0.8rem; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+textarea, input[type=text], select { font: inherit; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; box-sizing: border-box; min-width: 0; }
+textarea { resize: vertical; min-height: 70px; }
+select { width: auto; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.row > input[type=text] { flex: 1 1 200px; width: auto; }
+button { font: 600 0.88rem var(--font-body); border-radius: 8px; padding: 8px 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.note { font-size: 0.84rem; color: var(--muted); min-height: 1.2em; }
+.note.err { color: var(--bad); }
+
+.out { white-space: pre-wrap; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-height: 88px; max-height: 320px; overflow: auto; font-size: 0.92rem; }
+.out.empty { color: var(--muted); }
+
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.entry { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunk); }
+.entry.mine { border-color: var(--accent); }
+.av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font: 600 0.75rem var(--font-body); color: #fff; background: var(--off); overflow: hidden; }
+.av img { width: 100%; height: 100%; object-fit: cover; }
+.entry .who { font-weight: 600; font-size: 0.88rem; }
+.entry .when { color: var(--muted); font: 0.74rem var(--font-mono); margin-left: 6px; }
+.entry .msg { overflow-wrap: anywhere; }
+.empty-state { color: var(--muted); font-size: 0.9rem; padding: 14px; border: 1px dashed var(--line); border-radius: 8px; text-align: center; }
+
+.pad { position: relative; height: 260px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; touch-action: none; cursor: crosshair;
+  background-color: var(--sunk); background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 32px 32px; background-position: -1px -1px; }
+.pad .hint { position: absolute; left: 12px; bottom: 10px; font: 0.76rem var(--font-mono); color: var(--muted); pointer-events: none; }
+.cursor { position: absolute; transform: translate(-2px, -2px); pointer-events: none; transition: left .08s linear, top .08s linear; }
+.cursor svg { display: block; }
+.cursor span { display: inline-block; margin: 2px 0 0 12px; padding: 1px 7px; border-radius: 6px; font: 500 0.72rem var(--font-body); color: #fff; white-space: nowrap; }
+.peers { display: flex; flex-wrap: wrap; gap: 6px; }
+.peer { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.82rem; background: var(--sunk); }
+.peer i { width: 18px; height: 18px; border-radius: 50%; display: inline-block; }
+.wave { animation: wave .9s ease-out; }
+@keyframes wave { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
+
+.check { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.check li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; }
+.check li:hover { background: var(--sunk); }
+.check input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); margin: 0; }
+.check .t { overflow-wrap: anywhere; }
+.check li.done .t { color: var(--muted); text-decoration: line-through; }
+.check button { padding: 2px 8px; font-size: 0.78rem; color: var(--muted); }
+.ver { font: 0.76rem var(--font-mono); color: var(--muted); }
+
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+th { font: 500 0.72rem var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+td:first-child { font-family: var(--font-mono); font-size: 0.82rem; }
+.pill { font: 500 0.74rem var(--font-mono); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.pill[data-v="granted"] { color: var(--ok); } .pill[data-v="prompt"] { color: var(--warn); } .pill[data-v="denied"] { color: var(--bad); } .pill[data-v="unavailable"] { color: var(--off); }
+.scroll { overflow-x: auto; }
+pre.preview { margin: 0; font: 0.78rem/1.5 var(--font-mono); background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 12px; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .lamp[data-s="wait"]::before, .wave { animation: none; } .cursor { transition: none; } }
+</style>
+
+<template id="shell">
+<header>
+  <h1>Capability Bench</h1>
+  <p class="lede">Each fixture below is wired to one runtime capability through <code>claude.use(name)</code>. A green lamp means this view was granted it. A struck-through lamp means <code>use()</code> returned <code>null</code>, and the fixture says why that usually happens.</p>
+  <div class="strip" id="strip"></div>
+</header>
+
+<div class="grid">
+  <section class="panel" data-panel="sample">
+    <div class="ph"><h2>Ask Claude</h2><code class="call">claude.use("sample")</code></div>
+    <div class="caprow"><span class="chip" data-chip="sample">checking</span></div>
+    <p class="why" data-why="sample" hidden></p>
+    <div class="body">
+      <label for="s-prompt">Question</label>
+      <textarea id="s-prompt">In two sentences, what is a capability-based security model?</textarea>
+      <div class="row">
+        <label for="s-tier">Model tier</label>
+        <select id="s-tier"><option value="quick">quick</option><option value="default" selected>default</option><option value="complex">complex</option></select>
+        <button class="primary" id="s-ask">Ask</button>
+        <button id="s-stop" hidden>Stop</button>
+      </div>
+      <div class="out empty" id="s-out" aria-live="polite">The streamed answer appears here.</div>
+      <p class="note mono" id="s-meta"></p>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="db">
+    <div class="ph"><h2>Guestbook</h2><code class="call">use("db") · use("user")</code></div>
+    <div class="caprow"><span class="chip" data-chip="db">checking</span><span class="chip" data-chip="user">checking</span><span class="note" id="g-who"></span></div>
+    <p class="why" data-why="db" hidden></p>
+    <p class="why" data-why="user" hidden></p>
+    <div class="body">
+      <form class="row" id="g-form">
+        <input type="text" id="g-note" maxlength="140" placeholder="Leave one line. Signing again replaces yours." aria-label="Guestbook entry">
+        <button class="primary" type="submit" id="g-sign">Sign</button>
+        <button type="button" id="g-remove" hidden>Remove mine</button>
+      </form>
+      <p class="note" id="g-status"></p>
+      <ul class="list" id="g-list"><li class="empty-state">No entries yet. Sign first, then open this page as someone else to see a second row appear live.</li></ul>
+    </div>
+  </section>
+
+  <section class="panel wide" data-panel="room">
+    <div class="ph"><h2>Who's here now</h2><code class="call">claude.use("room")</code></div>
+    <div class="caprow"><span class="chip" data-chip="room">checking</span><span class="note" id="r-conn"></span></div>
+    <p class="why" data-why="room" hidden></p>
+    <div class="body">
+      <div class="pad" id="r-pad"><span class="hint">Move your pointer here. Open a second tab to see two cursors.</span></div>
+      <div class="row"><div class="peers" id="r-peers"></div><button id="r-wave">Wave to everyone</button></div>
+      <p class="note" id="r-note"></p>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="artifact">
+    <div class="ph"><h2>Self-saving checklist</h2><code class="call">claude.use("artifact")</code></div>
+    <div class="caprow"><span class="chip" data-chip="artifact">checking</span><span class="ver" id="c-ver"></span></div>
+    <p class="why" data-why="artifact" hidden></p>
+    <div class="body">
+      <ul class="check" id="c-list"></ul>
+      <form class="row" id="c-form">
+        <input type="text" id="c-new" maxlength="120" placeholder="Add an item" aria-label="New checklist item">
+        <button type="submit">Add</button>
+      </form>
+      <div class="row"><button class="primary" id="c-save" disabled>Save as new version</button><span class="note" id="c-note">Ticks stay in this view until you save.</span></div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="voice">
+    <div class="ph"><h2>Speak in, speak back</h2><code class="call">use("dictation") · use("tts")</code></div>
+    <div class="caprow"><span class="chip" data-chip="dictation">checking</span><span class="chip" data-chip="tts">checking</span></div>
+    <p class="why" data-why="dictation" hidden></p>
+    <p class="why" data-why="tts" hidden></p>
+    <div class="body">
+      <label for="v-text">Text</label>
+      <textarea id="v-text">Capability Bench is listening. Dictate something, or paste Claude's answer, then press Speak.</textarea>
+      <p class="note" id="v-partial"></p>
+      <div class="row">
+        <button id="v-mic">Start dictation</button>
+        <select id="v-voice" aria-label="Voice"><option>buttery</option><option>airy</option><option>glassy</option><option>rounded</option></select>
+        <button class="primary" id="v-speak">Speak</button>
+        <button id="v-stop" hidden>Stop</button>
+        <button id="v-paste">Use Claude's answer</button>
+      </div>
+      <p class="note" id="v-note"></p>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="downloads">
+    <div class="ph"><h2>Bench report</h2><code class="call">claude.use("downloads")</code></div>
+    <div class="caprow"><span class="chip" data-chip="downloads">checking</span></div>
+    <p class="why" data-why="downloads" hidden></p>
+    <div class="body">
+      <p class="note">A snapshot of this view: which capabilities answered, permission states and the checklist, generated in the page.</p>
+      <div class="row">
+        <label for="d-fmt">Format</label>
+        <select id="d-fmt"><option value="md">Markdown (.md)</option><option value="json">JSON (.json)</option></select>
+        <button class="primary" id="d-save">Save report</button>
+      </div>
+      <pre class="preview" id="d-preview"></pre>
+      <p class="note" id="d-note"></p>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="mcp">
+    <div class="ph"><h2>Your connectors</h2><code class="call">claude.use("mcp")</code></div>
+    <div class="caprow"><span class="chip" data-chip="mcp">checking</span></div>
+    <p class="why" data-why="mcp" hidden></p>
+    <div class="body">
+      <p class="note">This page may call one read-only tool: Google Calendar's <code>list_calendars</code>, using your own connection. Nothing is written.</p>
+      <div class="row"><button class="primary" id="m-cal">List my calendars</button><button id="m-tools">Show connector status</button></div>
+      <ul class="list" id="m-out"></ul>
+      <p class="note" id="m-note"></p>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="assets">
+    <div class="ph"><h2>Shared files</h2><code class="call">claude.use("assets")</code></div>
+    <div class="caprow"><span class="chip" data-chip="assets">checking</span></div>
+    <p class="why" data-why="assets" hidden></p>
+    <div class="body">
+      <div class="row"><label for="a-file">Upload an image, PDF or text file (20 MB max)</label><input type="file" id="a-file"></div>
+      <ul class="list" id="a-list"><li class="empty-state">No files yet. Uploads land in this artifact's own store and show here for editors.</li></ul>
+      <p class="note mono" id="a-usage"></p>
+      <p class="note" id="a-note"></p>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="comments">
+    <div class="ph"><h2>Comment threads</h2><code class="call">claude.use("comments")</code></div>
+    <div class="caprow"><span class="chip" data-chip="comments">checking</span><span class="note" id="k-claude"></span></div>
+    <p class="why" data-why="comments" hidden></p>
+    <div class="body">
+      <p class="note">Threads appear in the viewer's own comment layer, pinned to the panel you pick. The page never lists them itself.</p>
+      <div class="row">
+        <label for="k-target">Pin to</label>
+        <select id="k-target"><option value="sample">Ask Claude</option><option value="db">Guestbook</option><option value="room">Who's here now</option><option value="artifact">Checklist</option><option value="voice">Speak in, speak back</option></select>
+        <button id="k-compose">Open comment box</button>
+      </div>
+      <label for="k-text">Or post directly</label>
+      <div class="row"><input type="text" id="k-text" maxlength="500" placeholder="Write a comment"><button class="primary" id="k-post">Post</button><button id="k-ask">Send to Claude</button></div>
+      <p class="note" id="k-note"></p>
+    </div>
+  </section>
+
+  <section class="panel wide" data-panel="permissions">
+    <div class="ph"><h2>Grant states</h2><code class="call">claude.use("permissions")</code></div>
+    <div class="caprow"><span class="chip" data-chip="permissions">checking</span></div>
+    <p class="why" data-why="permissions" hidden></p>
+    <div class="body">
+      <div class="scroll"><table><thead><tr><th>Capability</th><th>State</th></tr></thead><tbody id="p-body"><tr><td colspan="2" class="note">Reading states…</td></tr></tbody></table></div>
+      <div class="row"><button id="p-request">Ask for everything once</button><button id="p-manage">Open permissions panel</button><button id="p-refresh">Refresh</button></div>
+      <p class="note" id="p-note">"prompt" means you'll be asked the first time a fixture uses it.</p>
+    </div>
+  </section>
+</div>
+</template>
+<main id="root"></main>
+
+<script type="application/json" id="state">{"version":1,"savedAt":null,"items":[{"id":"a1","text":"Ask Claude something and switch the tier","done":false},{"id":"a2","text":"Sign the guestbook","done":false},{"id":"a3","text":"Open a second tab and watch two cursors","done":false},{"id":"a4","text":"Dictate a sentence and play it back","done":false},{"id":"a5","text":"Save the bench report","done":false},{"id":"a6","text":"Tick these and save a new version","done":false}]}</script>
+
+<script id="app">
+(function () {
+  "use strict";
+  var APP_SRC = document.getElementById("app").textContent;
+  var CSS_SRC = document.getElementById("css").textContent;
+  var tpl = document.getElementById("shell");
+  var SHELL_SRC = tpl.innerHTML;
+  var headStyle = document.head && document.head.querySelector("style");
+  var RESET = headStyle ? headStyle.textContent : ":root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}";
+  var SAVED = { version: 1, savedAt: null, items: [] };
+  try { SAVED = JSON.parse(document.getElementById("state").textContent); } catch (e) {}
+
+  var root = document.getElementById("root");
+  root.appendChild(tpl.content.cloneNode(true));
+  var $ = function (id) { return document.getElementById(id); };
+
+  var CAPS = ["sample", "db", "user", "room", "artifact", "dictation", "tts", "downloads", "mcp", "assets", "comments", "files", "permissions"];
+  var WHY = {
+    sample: "Usually: the page is open outside claude.ai, you're signed out, or you declined Claude access for this page.",
+    db: "Usually: you're signed out, viewing through a public link, or the shared store didn't load.",
+    user: "Usually: you're outside the owner's organization and weren't invited, so the page can't be told who you are.",
+    room: "Usually: the live channel couldn't connect (network or sign-in), or the page is open outside claude.ai.",
+    artifact: "Usually: the page is open outside claude.ai or this view can't republish it. Edits still work here but won't be kept.",
+    dictation: "Offered only in a Chromium browser tab or the Claude desktop app's main window, and never to viewers outside the organization.",
+    tts: "Not offered in Safari or the mobile apps, or to viewers outside the organization. The text stays on screen.",
+    downloads: "This view isn't offered file saves, for example outside claude.ai or in an app view without it.",
+    mcp: "Usually: you're outside the owner's organization, you declined connector access, or the page is open outside claude.ai.",
+    assets: "Only editors and the owner get the file store by default. Viewers and public-link visitors get nothing.",
+    comments: "Not offered to public-link visitors or email invitees, or outside claude.ai.",
+    files: "Not declared on this page. Reading Claude Code project files needs a specific project id at publish time, so this lamp stays off on purpose.",
+    permissions: "Built in on every claude.ai artifact. Missing only when the page runs outside a Claude viewer, like a local file."
+  };
+  var capState = {};
+
+  var strip = $("strip");
+  CAPS.forEach(function (c) {
+    var s = document.createElement("span");
+    s.className = "lamp"; s.dataset.s = "wait"; s.dataset.lamp = c; s.textContent = c; s.title = c + ": checking";
+    strip.appendChild(s);
+    capState[c] = "wait";
+  });
+
+  function mark(cap, s, label, reason) {
+    capState[cap] = s;
+    var lamp = strip.querySelector('[data-lamp="' + cap + '"]');
+    if (lamp) { lamp.dataset.s = s; lamp.title = cap + ": " + (label || s); }
+    var chip = document.querySelector('[data-chip="' + cap + '"]');
+    if (chip) { chip.dataset.s = s; chip.textContent = cap + " · " + (label || s); }
+    var why = document.querySelector('[data-why="' + cap + '"]');
+    if (why) {
+      if (s === "off" || reason) {
+        why.textContent = "";
+        var b = document.createElement("b"); b.textContent = s === "off" ? "Unavailable here. " : "Note. ";
+        why.appendChild(b); why.appendChild(document.createTextNode(reason || WHY[cap]));
+        why.hidden = false;
+      } else why.hidden = true;
+    }
+    refreshReport();
+  }
+  function live(cap, label) { mark(cap, "live", label || "live"); }
+  function off(cap, reason) { mark(cap, "off", "unavailable", reason); }
+  function panelOff(name, on) { var p = document.querySelector('[data-panel="' + name + '"]'); if (p) { if (on) p.setAttribute("data-off", ""); else p.removeAttribute("data-off"); } }
+  function useCap(name) {
+    try {
+      if (window.claude && typeof window.claude.use === "function") return Promise.resolve(window.claude.use(name)).catch(function () { return null; });
+    } catch (e) {}
+    return Promise.resolve(null);
+  }
+  function errText(e) { if (!e) return "Something failed."; return (e.code ? e.code + ": " : "") + (e.message || String(e)); }
+  function note(id, text, isErr) { var n = $(id); n.textContent = text || ""; n.classList.toggle("err", !!isErr); }
+  function hue(str) { var h = 0; for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) % 360; return "hsl(" + h + " 55% 45%)"; }
+  function initials(n) { return (n || "?").trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join("").toUpperCase() || "?"; }
+  function avatar(p, fallbackKey) {
+    var d = document.createElement("span"); d.className = "av";
+    d.style.background = (p && p.color) || hue(fallbackKey || "x");
+    if (p && p.avatarUrl && /^https:\/\//.test(p.avatarUrl)) { var img = document.createElement("img"); img.alt = ""; img.src = p.avatarUrl; d.appendChild(img); }
+    else d.textContent = initials(p && p.name);
+    return d;
+  }
+
+  var userNs = null, myId = null, lastAnswer = "", permMap = null;
+  var userReady = useCap("user").then(function (u) {
+    userNs = u;
+    if (!u) { off("user"); return null; }
+    return u.me().then(function (me) {
+      myId = me.id;
+      live("user", me.isOwner ? "owner" : (me.canEdit ? "editor" : "viewer"));
+      $("g-who").textContent = "Signed in as " + (me.name || "someone");
+      return u;
+    }).catch(function () { live("user"); return u; });
+  });
+  function profilesFor(ids) {
+    ids = ids.filter(Boolean);
+    if (!userNs || !ids.length) return Promise.resolve({});
+    return userNs.profiles(ids).catch(function () { return {}; });
+  }
+
+  /* ---------- sample ---------- */
+  useCap("sample").then(function (s) {
+    if (!s) { off("sample"); panelOff("sample", true); return; }
+    live("sample");
+    if (typeof s.limits === "function") s.limits().then(function (lim) {
+      if (lim && lim.modelTiers) Array.prototype.forEach.call($("s-tier").options, function (o) { o.disabled = lim.modelTiers.indexOf(o.value) < 0; });
+    }).catch(function () {});
+    var ctrl = null;
+    $("s-stop").onclick = function () { if (ctrl) ctrl.abort(); };
+    $("s-ask").onclick = function () {
+      var q = $("s-prompt").value.trim(); if (!q) return;
+      if (ctrl) ctrl.abort();
+      ctrl = new AbortController();
+      var out = $("s-out"); out.classList.remove("empty"); out.textContent = "Thinking…";
+      $("s-ask").disabled = true; $("s-stop").hidden = false; note("s-meta", "");
+      s("Answer the question below in plain text, under 150 words, no markdown.\n\nQuestion: " + q, {
+        modelTier: $("s-tier").value, signal: ctrl.signal, cache: false,
+        onText: function (u) { out.textContent = u.text || "Thinking…"; }
+      }).then(function (r) {
+        out.textContent = r.text; lastAnswer = r.text;
+        note("s-meta", "tier " + r.modelTierApplied + (r.modelApplied ? " · " + r.modelApplied : "") + (r.truncated ? " · truncated" : ""));
+      }).catch(function (e) {
+        if (e && e.text) { out.textContent = e.text; lastAnswer = e.text; }
+        if (e && e.code === "not_granted") { off("sample", "You declined Claude access for this page. Reload the page to be asked again."); panelOff("sample", true); }
+        else if (e && e.code === "rate_limited") note("s-meta", "Rate limited. Wait a minute before asking again.", true);
+        else note("s-meta", errText(e), true);
+      }).then(function () { $("s-ask").disabled = false; $("s-stop").hidden = true; });
+    };
+  });
+
+  /* ---------- db guestbook ---------- */
+  Promise.all([useCap("db"), userReady]).then(function (res) {
+    var db = res[0];
+    if (!db) { off("db"); panelOff("db", true); return; }
+    live("db");
+    var col = db.collection("guestbook");
+    var rows = [], mine = null;
+    var timer = setTimeout(function () { note("g-status", "The guestbook is taking longer than usual to load."); }, 10000);
+    if (!myId) { $("g-sign").disabled = true; note("g-status", "The page can't tell who you are, so it can't give you a row."); }
+    else if (userNs) userNs.can("data.write").then(function (ok) { if (ok === false) { $("g-sign").disabled = true; mark("db", "ro", "read-only"); note("g-status", "You can read the guestbook but your role can't write to it."); } });
+
+    function render() {
+      var list = $("g-list");
+      profilesFor(rows.map(function (r) { return r.by; })).then(function (ps) {
+        list.textContent = "";
+        if (!rows.length) {
+          var li = document.createElement("li"); li.className = "empty-state";
+          li.textContent = "No entries yet. Sign first, then open this page as someone else to see a second row appear live.";
+          list.appendChild(li); return;
+        }
+        rows.forEach(function (r) {
+          var p = ps[r.by];
+          var li = document.createElement("li"); li.className = "entry" + (r.by === myId ? " mine" : "");
+          li.appendChild(avatar(p, r.by));
+          var box = document.createElement("div");
+          var top = document.createElement("div");
+          var who = document.createElement("span"); who.className = "who"; who.textContent = ((p && p.name) || "Someone") + (r.by === myId ? " (you)" : "");
+          var when = document.createElement("span"); when.className = "when"; when.textContent = r.at ? new Date(r.at).toLocaleString() : "";
+          top.appendChild(who); top.appendChild(when);
+          var msg = document.createElement("div"); msg.className = "msg"; msg.textContent = String(r.note || "");
+          box.appendChild(top); box.appendChild(msg); li.appendChild(box);
+          list.appendChild(li);
+        });
+      });
+    }
+    col.orderBy("at", "desc").limit(50).onSnapshot(function (snap) {
+      clearTimeout(timer);
+      if (/longer than usual/.test($("g-status").textContent)) note("g-status", "");
+      rows = snap.docs.map(function (d) { var x = d.data() || {}; return { id: d.id, by: x.by || d.id, note: x.note, at: x.at }; });
+      mine = myId ? rows.filter(function (r) { return r.id === myId; })[0] || null : null;
+      $("g-remove").hidden = !mine;
+      if (mine && !$("g-note").value) $("g-note").value = String(mine.note || "");
+      render();
+    }, function (e) { clearTimeout(timer); note("g-status", "Couldn't read the guestbook. " + errText(e), true); });
+
+    $("g-form").addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var text = $("g-note").value.trim().slice(0, 140);
+      if (!text || !myId) return;
+      if (mine && mine.note === text) { note("g-status", "That's already your entry."); return; }
+      $("g-sign").disabled = true; note("g-status", "Signing…");
+      col.doc(myId).set({ by: myId, note: text, at: Date.now() })
+        .then(function () { note("g-status", "Signed."); })
+        .catch(function (e) { note("g-status", "Couldn't sign. " + errText(e), true); })
+        .then(function () { $("g-sign").disabled = false; });
+    });
+    $("g-remove").onclick = function () {
+      if (!myId) return;
+      col.doc(myId).delete().then(function () { $("g-note").value = ""; note("g-status", "Removed your entry."); })
+        .catch(function (e) { note("g-status", "Couldn't remove it. " + errText(e), true); });
+    };
+  });
+
+  /* ---------- room ---------- */
+  Promise.all([useCap("room"), userReady]).then(function (res) {
+    var room = res[0];
+    if (!room) { off("room"); panelOff("room", true); return; }
+    live("room");
+    var pad = $("r-pad"), cursors = {};
+    function conn(c) { $("r-conn").textContent = c ? "connected" : "reconnecting…"; }
+    if (typeof room.connected === "function") conn(room.connected());
+    if (typeof room.onConnection === "function") room.onConnection(conn);
+
+    var pending = null, sending = false;
+    function flush() {
+      if (sending || !pending) return;
+      var p = pending; pending = null; sending = true;
+      room.presence(p).catch(function () {}).then(function () { sending = false; setTimeout(flush, 40); });
+    }
+    pad.addEventListener("pointermove", function (ev) {
+      var r = pad.getBoundingClientRect();
+      pending = { x: Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), y: Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height)) };
+      flush();
+    });
+    pad.addEventListener("pointerleave", function () { pending = { x: null, y: null }; flush(); });
+
+    function renderPeers(peers) {
+      profilesFor(peers.map(function (p) { return p.by; })).then(function (ps) {
+        var box = $("r-peers"); box.textContent = "";
+        var seen = {};
+        peers.forEach(function (p) {
+          var prof = ps[p.by];
+          var name = p.kind === "agent" ? "Claude session" : ((prof && prof.name) || (p.guest ? "Guest" : "Someone"));
+          var color = (prof && prof.color) || hue(p.peer);
+          var label = name + (p.isMe ? (p.sameTab ? " (you)" : " (you, other tab)") : "");
+          var chip = document.createElement("span"); chip.className = "peer";
+          var dot = document.createElement("i"); dot.style.background = color;
+          chip.appendChild(dot); chip.appendChild(document.createTextNode(label)); box.appendChild(chip);
+          if (p.isMe && p.sameTab) return;
+          var pr = p.presence || {};
+          if (typeof pr.x !== "number" || typeof pr.y !== "number") return;
+          seen[p.peer] = true;
+          var c = cursors[p.peer];
+          if (!c) {
+            c = document.createElement("div"); c.className = "cursor";
+            c.innerHTML = '<svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M1 1 L1 15 L5 11 L8 17 L10 16 L7 10 L13 10 Z" stroke="#fff" stroke-width="1.2"/></svg><span></span>';
+            pad.appendChild(c); cursors[p.peer] = c;
+          }
+          c.querySelector("path").setAttribute("fill", color);
+          c.querySelector("span").style.background = color;
+          c.querySelector("span").textContent = label;
+          c.style.left = (pr.x * 100) + "%"; c.style.top = (pr.y * 100) + "%";
+        });
+        Object.keys(cursors).forEach(function (k) { if (!seen[k]) { cursors[k].remove(); delete cursors[k]; } });
+        if (peers.length <= 1) note("r-note", "Only you so far. Open this page in another tab or send it to someone in your organization.");
+        else note("r-note", peers.length + " people here.");
+      });
+    }
+    room.onPeers(function (ch) { renderPeers(ch.peers); }, function (e) { note("r-note", errText(e), true); });
+    if (typeof room.peers === "function") renderPeers(room.peers());
+
+    room.on("wave", function (msg) {
+      pad.classList.remove("wave"); void pad.offsetWidth; pad.classList.add("wave");
+      if (!msg.isMe) profilesFor([msg.by]).then(function (ps) { note("r-note", ((ps[msg.by] && ps[msg.by].name) || "Someone") + " waved."); });
+    }, function (e) { note("r-note", "Can't hear waves: " + errText(e)); });
+    $("r-wave").onclick = function () {
+      room.emit("wave", { at: Date.now() }).then(function () { note("r-note", "You waved."); })
+        .catch(function (e) { note("r-note", "Couldn't wave. " + errText(e), true); });
+    };
+  });
+
+  /* ---------- artifact checklist ---------- */
+  var work = JSON.parse(JSON.stringify(SAVED));
+  var artifactNs = null, dirty = false;
+  function renderChecklist() {
+    var ul = $("c-list"); ul.textContent = "";
+    work.items.forEach(function (it) {
+      var li = document.createElement("li"); if (it.done) li.className = "done";
+      var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.done; cb.id = "c-" + it.id;
+      cb.onchange = function () { it.done = cb.checked; setDirty(); renderChecklist(); };
+      var t = document.createElement("label"); t.className = "t"; t.htmlFor = cb.id; t.textContent = it.text;
+      var x = document.createElement("button"); x.type = "button"; x.textContent = "Remove"; x.setAttribute("aria-label", "Remove " + it.text);
+      x.onclick = function () { work.items = work.items.filter(function (i) { return i !== it; }); setDirty(); renderChecklist(); };
+      li.appendChild(cb); li.appendChild(t); li.appendChild(x); ul.appendChild(li);
+    });
+    var done = work.items.filter(function (i) { return i.done; }).length;
+    $("c-ver").textContent = "v" + SAVED.version + (SAVED.savedAt ? " · saved " + new Date(SAVED.savedAt).toLocaleString() : " · as published") + " · " + done + "/" + work.items.length + " done";
+    refreshReport();
+  }
+  function setDirty() { dirty = true; $("c-save").disabled = !artifactNs; note("c-note", artifactNs ? "Unsaved changes." : "Unsaved, and this view can't save."); }
+  $("c-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var v = $("c-new").value.trim(); if (!v) return;
+    work.items.push({ id: "i" + Date.now().toString(36), text: v.slice(0, 120), done: false });
+    $("c-new").value = ""; setDirty(); renderChecklist();
+  });
+  function buildDoc(state) {
+    var S = "<" + "/script>";
+    return "<!doctype html><html><head><meta charset=utf8><meta name=viewport content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><style>" + RESET + "</style></head><body>" +
+      "<title>Capability Bench</title>\n<meta name=\"claude:viewport-fit-sides\" content=\"cover\">\n" +
+      "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n" +
+      "<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap\">\n" +
+      "<style id=\"css\">" + CSS_SRC + "</style>\n\n<template id=\"shell\">" + SHELL_SRC + "</template>\n<main id=\"root\"></main>\n\n" +
+      "<script type=\"application/json\" id=\"state\">" + JSON.stringify(state).replace(/</g, "\\u003c") + S + "\n\n" +
+      "<script id=\"app\">" + APP_SRC + S + "\n</body></html>";
+  }
+  $("c-save").onclick = function () {
+    if (!artifactNs || !dirty) return;
+    var next = { version: (SAVED.version || 1) + 1, savedAt: Date.now(), items: work.items };
+    $("c-save").disabled = true; note("c-note", "Saving version " + next.version + "…");
+    artifactNs.publish(buildDoc(next)).then(function () { note("c-note", "Saved. Every open view reloads to version " + next.version + "."); })
+      .catch(function (e) {
+        var c = e && e.code;
+        if (c === "conflict") note("c-note", "Someone else saved first. This view reloads to their version.");
+        else if (c === "not_granted" || c === "not_writer") { mark("artifact", "ro", "read-only", "You can view this page but not save new versions of it."); note("c-note", "Your role can't save versions.", true); }
+        else { note("c-note", "Couldn't save. " + errText(e), true); $("c-save").disabled = false; }
+      });
+  };
+  renderChecklist();
+  Promise.all([useCap("artifact"), userReady]).then(function (res) {
+    var a = res[0];
+    if (!a) { off("artifact"); return; }
+    artifactNs = a;
+    if (userNs) userNs.canEdit().then(function (ok) {
+      if (ok) live("artifact"); else mark("artifact", "ro", "read-only", "You can tick items here, but only editors can save a new version.");
+    }).catch(function () { live("artifact"); }); else live("artifact");
+    if (dirty) $("c-save").disabled = false;
+  });
+
+  /* ---------- dictation + tts ---------- */
+  useCap("dictation").then(function (d) {
+    var mic = $("v-mic");
+    if (!d) { off("dictation"); mic.hidden = true; return; }
+    live("dictation");
+    d.onPartial(function (e) { $("v-partial").textContent = e.text; });
+    d.onFinal(function (e) {
+      var ta = $("v-text"); var cur = ta.value.replace(/\s+$/, "");
+      ta.value = (cur ? cur + " " : "") + e.text; $("v-partial").textContent = "";
+    });
+    d.onState(function (e) {
+      var on = e.state === "listening" || e.state === "starting";
+      mic.textContent = e.state === "finishing" ? "Finishing…" : (on ? "Stop dictation" : "Start dictation");
+      mic.classList.toggle("primary", on);
+      if (e.state === "idle" && e.reason && ["stopped", "viewer_stopped"].indexOf(e.reason) < 0) note("v-note", "Dictation ended: " + e.reason);
+    });
+    mic.onclick = function () {
+      if (d.active()) { d.stop().catch(function () {}); return; }
+      note("v-note", "");
+      d.start().catch(function (e) {
+        if (e && e.code === "not_granted") { mic.hidden = true; mark("dictation", "off", "declined", "You declined the microphone for this page. Typing still works."); }
+        else if (e && e.code === "dismissed") note("v-note", "Microphone prompt dismissed. Press Start dictation to be asked again.");
+        else note("v-note", errText(e), true);
+      });
+    };
+  });
+  useCap("tts").then(function (t) {
+    if (!t) { off("tts"); $("v-speak").hidden = true; $("v-voice").hidden = true; return; }
+    live("tts");
+    t.onState(function (e) { var on = e.state === "speaking" || e.state === "starting"; $("v-stop").hidden = !on; $("v-speak").textContent = on ? "Speaking…" : "Speak"; });
+    $("v-stop").onclick = function () { t.stop().catch(function () {}); };
+    $("v-speak").onclick = function () {
+      var txt = $("v-text").value.trim().slice(0, 2000); if (!txt) return;
+      note("v-note", "");
+      t.speak(txt, { voice: $("v-voice").value }).catch(function (e) {
+        var c = e && e.code;
+        if (c === "not_granted") { $("v-speak").hidden = true; mark("tts", "off", "turned off", "You turned speech off for this page."); }
+        else if (c === "busy") note("v-note", "Stop dictating first, then press Speak.");
+        else if (c === "rate_limited") note("v-note", "Too many requests. Try again in a moment.", true);
+        else if (e && e.reason === "viewer_stopped") note("v-note", "Stopped.");
+        else note("v-note", errText(e), true);
+      });
+    };
+  });
+  $("v-paste").onclick = function () {
+    if (lastAnswer) { $("v-text").value = lastAnswer.slice(0, 2000); note("v-note", ""); }
+    else note("v-note", "Ask Claude something in the first fixture, then come back.");
+  };
+
+  /* ---------- downloads ---------- */
+  function report() {
+    return {
+      generated: new Date().toISOString(),
+      capabilities: CAPS.map(function (c) { return { name: c, state: capState[c] }; }),
+      permissions: permMap,
+      checklist: { version: SAVED.version, items: work.items.map(function (i) { return { text: i.text, done: !!i.done }; }) }
+    };
+  }
+  function reportText(fmt) {
+    var r = report();
+    if (fmt === "json") return JSON.stringify(r, null, 2);
+    var L = ["# Capability Bench report", "", "Generated " + r.generated, "", "## Capabilities in this view", ""];
+    r.capabilities.forEach(function (c) { L.push("- `" + c.name + "`: " + c.state); });
+    if (r.permissions) { L.push("", "## Permission states", ""); Object.keys(r.permissions).forEach(function (k) { L.push("- `" + k + "`: " + r.permissions[k]); }); }
+    L.push("", "## Checklist (v" + r.checklist.version + ")", "");
+    r.checklist.items.forEach(function (i) { L.push("- [" + (i.done ? "x" : " ") + "] " + i.text); });
+    return L.join("\n") + "\n";
+  }
+  function refreshReport() { var p = $("d-preview"); if (p) p.textContent = reportText($("d-fmt").value); }
+  $("d-fmt").onchange = refreshReport;
+  useCap("downloads").then(function (dl) {
+    if (!dl) { off("downloads"); $("d-save").hidden = true; return; }
+    live("downloads");
+    $("d-save").onclick = function () {
+      var fmt = $("d-fmt").value;
+      var name = "capability-bench-" + new Date().toISOString().slice(0, 10) + "." + fmt;
+      note("d-note", "");
+      dl.save({ filename: name, data: reportText(fmt) }).then(function (r) { note("d-note", (r.status === "delivered" ? "Handed to your browser: " : "Saved ") + name); })
+        .catch(function (e) {
+          var c = e && e.code;
+          if (c === "declined") note("d-note", "You cancelled the save.");
+          else if (c === "not_granted") { $("d-save").hidden = true; mark("downloads", "off", "declined", "You turned file saves off for this page."); }
+          else note("d-note", "Couldn't save. " + errText(e), true);
+        });
+    };
+  });
+
+  /* ---------- mcp ---------- */
+  useCap("mcp").then(function (m) {
+    if (!m) { off("mcp"); panelOff("mcp", true); return; }
+    live("mcp");
+    var out = $("m-out");
+    function item(title, sub) {
+      var li = document.createElement("li"); li.className = "entry"; li.style.gridTemplateColumns = "minmax(0,1fr)";
+      var a = document.createElement("div"); a.className = "who"; a.textContent = title;
+      var b = document.createElement("div"); b.className = "when"; b.style.marginLeft = "0"; b.textContent = sub || "";
+      var box = document.createElement("div"); box.appendChild(a); box.appendChild(b); li.appendChild(box); out.appendChild(li);
+    }
+    function payloadOf(r) {
+      if (!r) return null;
+      if (r.payload && typeof r.payload === "object") return r.payload;
+      if (r.structuredContent && typeof r.structuredContent === "object") return r.structuredContent;
+      var t = (r.content || []).filter(function (c) { return c.type === "text"; }).map(function (c) { return c.text; }).join("");
+      try { return JSON.parse(t); } catch (e) { return t ? { text: t } : null; }
+    }
+    $("m-cal").onclick = function () {
+      $("m-cal").disabled = true; note("m-note", "Asking Google Calendar…"); out.textContent = "";
+      m.callTool("Google Calendar", "list_calendars", { pageSize: 25 }).then(function (r) {
+        var p = payloadOf(r) || {};
+        var cals = Array.isArray(p.calendars) ? p.calendars : [];
+        if (!cals.length) { note("m-note", p.text ? String(p.text).slice(0, 300) : "No calendars came back."); return; }
+        cals.forEach(function (c) { item(String(c.summary || c.id || "Untitled"), String(c.timeZone || "")); });
+        note("m-note", cals.length + " calendars" + (p.nextPageToken ? " (first page)" : "") + (r.cache ? " · fetched " + new Date(r.cache.storedAt).toLocaleTimeString() : ""));
+      }).catch(function (e) {
+        var c = e && e.code;
+        if (c === "server_not_connected") note("m-note", "Google Calendar isn't connected in your claude.ai settings.", true);
+        else if (c === "not_granted" || c === "consent_required") note("m-note", "You didn't allow this page to use Google Calendar.", true);
+        else note("m-note", errText(e), true);
+      }).then(function () { $("m-cal").disabled = false; });
+    };
+    $("m-tools").onclick = function () {
+      out.textContent = ""; note("m-note", "Reading connector status…");
+      m.listTools().then(function (res) {
+        (res.servers || []).forEach(function (s) { item(String(s.server), s.authStatus + " · " + (s.tools || []).map(function (t) { return t.name; }).join(", ")); });
+        note("m-note", (res.servers || []).length ? "Only the tools this page declared are listed." : "No connectors available to this page.");
+      }).catch(function (e) { note("m-note", errText(e), true); });
+    };
+  });
+
+  /* ---------- assets ---------- */
+  useCap("assets").then(function (a) {
+    if (!a) { off("assets"); panelOff("assets", true); return; }
+    live("assets");
+    function kb(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+    function refresh() {
+      return a.list().then(function (res) {
+        var ul = $("a-list"); ul.textContent = "";
+        var list = res.assets || [];
+        if (!list.length) { var e0 = document.createElement("li"); e0.className = "empty-state"; e0.textContent = "No files yet. Uploads land in this artifact's own store."; ul.appendChild(e0); }
+        list.forEach(function (it) {
+          var li = document.createElement("li"); li.className = "entry"; li.style.gridTemplateColumns = "56px minmax(0,1fr) auto"; li.style.alignItems = "center";
+          var th = document.createElement("div"); th.style.cssText = "width:56px;height:56px;border-radius:6px;overflow:hidden;background:var(--surface);display:grid;place-items:center;font:0.7rem var(--font-mono);color:var(--muted)";
+          var safeUrl = /^\/_blob\/|^https:\/\//.test(it.url) ? it.url : "/_blob/" + it.id;
+          if (/^image\//.test(it.contentType)) { var img = document.createElement("img"); img.src = safeUrl; img.alt = ""; img.style.cssText = "width:100%;height:100%;object-fit:cover"; th.appendChild(img); }
+          else th.textContent = (it.contentType.split("/")[1] || "file").slice(0, 6);
+          var info = document.createElement("div");
+          var link = document.createElement("a"); link.href = safeUrl; link.target = "_blank"; link.rel = "noopener"; link.textContent = it.contentType; link.style.color = "var(--accent)";
+          var meta = document.createElement("div"); meta.className = "when"; meta.style.marginLeft = "0"; meta.textContent = kb(it.sizeBytes) + " · " + new Date(it.createdAt).toLocaleString();
+          info.appendChild(link); info.appendChild(meta);
+          var del = document.createElement("button"); del.type = "button"; del.textContent = "Delete";
+          del.onclick = function () {
+            if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "Delete for good?"; return; }
+            a.delete(it.id).then(refresh).then(function () { note("a-note", "Deleted."); }).catch(function (e) { note("a-note", errText(e), true); });
+          };
+          li.appendChild(th); li.appendChild(info); li.appendChild(del); ul.appendChild(li);
+        });
+        if (res.usage) $("a-usage").textContent = res.usage.files + "/" + res.usage.maxFiles + " files · " + kb(res.usage.bytes) + " of " + kb(res.usage.maxBytes);
+      }).catch(function (e) { note("a-note", "Couldn't list files. " + errText(e), true); });
+    }
+    refresh();
+    $("a-file").onchange = function () {
+      var f = $("a-file").files[0]; if (!f) return;
+      note("a-note", "Uploading " + f.name + "…");
+      a.upload(f).then(function (r) { note("a-note", "Uploaded (" + kb(r.sizeBytes) + ")."); $("a-file").value = ""; return refresh(); })
+        .catch(function (e) { note("a-note", "Upload failed. " + errText(e), true); });
+    };
+  });
+
+  /* ---------- comments ---------- */
+  useCap("comments").then(function (k) {
+    if (!k) { off("comments"); panelOff("comments", true); return; }
+    live("comments");
+    function target() { return document.querySelector('[data-panel="' + $("k-target").value + '"] h2'); }
+    if (typeof k.canSendToClaude === "function") k.canSendToClaude().then(function (s) {
+      var map = { available: "Claude can be asked from a comment.", writers_only: "Only editors can send comments to Claude.", no_session: "No Claude session is watching this artifact right now.", off: "Sending comments to Claude is off." };
+      $("k-claude").textContent = map[s] || ""; if (s !== "available") $("k-ask").disabled = true;
+    }).catch(function () {});
+    $("k-compose").onclick = function () {
+      k.openComposer({ element: target() }).then(function (r) { note("k-note", r.opened ? "Comment box opened beside the panel title." : "The comment box didn't open here."); })
+        .catch(function (e) { note("k-note", errText(e), true); });
+    };
+    function post(toClaude) {
+      var text = $("k-text").value.trim(); if (!text) { note("k-note", "Write something first."); return; }
+      note("k-note", "Posting…");
+      k.anchorFor(target()).then(function (anchor) {
+        return toClaude ? k.sendToClaude({ anchor: anchor, text: text }) : k.create({ anchor: anchor, text: text });
+      }).then(function () { $("k-text").value = ""; note("k-note", toClaude ? "Sent to Claude as a comment thread." : "Posted. Open the comment layer to see the thread."); })
+        .catch(function (e) { note("k-note", e && e.code === "not_granted" ? "You didn't allow this page to post comments as you." : errText(e), true); });
+    }
+    $("k-post").onclick = function () { post(false); };
+    $("k-ask").onclick = function () { post(true); };
+  });
+
+  /* ---------- files (deliberately not declared) ---------- */
+  useCap("files").then(function (f) { if (!f) off("files"); else live("files"); });
+
+  /* ---------- permissions ---------- */
+  useCap("permissions").then(function (p) {
+    if (!p) { off("permissions"); panelOff("permissions", true); $("p-body").innerHTML = '<tr><td colspan="2" class="note">No permissions API in this view.</td></tr>'; return; }
+    live("permissions", "built in");
+    function render(map) {
+      permMap = map || {};
+      var tb = $("p-body"); tb.textContent = "";
+      var keys = Object.keys(permMap).sort();
+      if (!keys.length) { var r0 = document.createElement("tr"); var d0 = document.createElement("td"); d0.colSpan = 2; d0.className = "note"; d0.textContent = "Nothing on this page needs consent."; r0.appendChild(d0); tb.appendChild(r0); }
+      keys.forEach(function (k) {
+        var tr = document.createElement("tr");
+        var a = document.createElement("td"); a.textContent = k;
+        var b = document.createElement("td"); var pill = document.createElement("span"); pill.className = "pill"; pill.dataset.v = permMap[k]; pill.textContent = permMap[k]; b.appendChild(pill);
+        tr.appendChild(a); tr.appendChild(b); tb.appendChild(tr);
+      });
+      refreshReport();
+    }
+    function refresh() { return p.state().then(render).catch(function (e) { note("p-note", errText(e), true); }); }
+    refresh();
+    $("p-refresh").onclick = refresh;
+    $("p-request").onclick = function () {
+      $("p-request").disabled = true;
+      p.request().then(function (m) { render(m); note("p-note", "Asked once. A no stays a no until the page reloads."); })
+        .catch(function (e) { note("p-note", errText(e), true); });
+    };
+    $("p-manage").onclick = function () {
+      p.manage().then(refresh).catch(function () { note("p-note", "The panel didn't open. Use the artifact's Permissions menu instead."); });
+    };
+  });
+})();
+</script>

@@ -1,0 +1,246 @@
+<title>Pyodide Notebook</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a notebook column. Cells stack with an In [n] gutter; Claude's bar sits at the top and adds cells it writes. */
+:root {
+  --bg: #f1f2ee; --surface: #ffffff; --sunk: #f7f8f5; --ink: #1b2120; --muted: #5d6865; --line: #d6dbd6;
+  --accent: #2f6f5e; --accent-ink: #ffffff; --py: #2f5c9e; --bad: #b3372f; --ok: #2f7a4b;
+  --font-display: "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111514; --surface: #181e1c; --sunk: #131816; --ink: #e3e8e5; --muted: #96a39e; --line: #2a3330;
+  --accent: #6cc3a6; --accent-ink: #111514; --py: #8ab4ff; --bad: #f2776c; --ok: #5ccf8c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111514; --surface: #181e1c; --sunk: #131816; --ink: #e3e8e5; --muted: #96a39e; --line: #2a3330;
+  --accent: #6cc3a6; --accent-ink: #111514; --py: #8ab4ff; --bad: #f2776c; --ok: #5ccf8c; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body); }
+main { max-width: 920px; margin: 0 auto; padding-block: 26px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 16px; }
+h1 { font-family: var(--font-display); font-size: clamp(1.6rem, 3vw, 2.1rem); margin: 0; text-wrap: balance; }
+p { margin: 0; }
+code { font-family: var(--font-mono); font-size: 0.84rem; }
+.lede { color: var(--muted); max-width: 68ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.status { font: 500 0.76rem var(--font-mono); color: var(--muted); }
+.status[data-s="ready"] { color: var(--ok); } .status[data-s="error"] { color: var(--bad); }
+button { font: 600 0.86rem var(--font-body); border-radius: 8px; padding: 7px 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 8px; font-weight: 500; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ask { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; }
+.ask form { display: flex; gap: 8px; flex-wrap: wrap; }
+.ask input { flex: 1 1 260px; min-width: 0; font: inherit; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.ask .reply { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.92rem; }
+.ask .reply:empty { display: none; }
+.why { font-size: 0.86rem; color: var(--muted); background: var(--sunk); border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; }
+.cells { display: grid; gap: 12px; }
+.cell { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 0 10px; }
+.gutter { font: 0.78rem var(--font-mono); color: var(--py); text-align: right; padding-top: 10px; }
+.gutter.out { color: var(--muted); padding-top: 8px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; min-width: 0; }
+.cell.running .box { border-color: var(--py); }
+.cell.by-claude .box { border-left: 3px solid var(--accent); }
+textarea.code { display: block; width: 100%; box-sizing: border-box; border: 0; resize: vertical; min-height: 64px; padding: 10px 12px; background: var(--surface); color: var(--ink); font: 0.88rem/1.5 var(--font-mono); tab-size: 4; }
+.tools { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 2px 6px; border-top: 1px solid var(--line); background: var(--sunk); }
+.tools .tag { font: 0.72rem var(--font-mono); color: var(--muted); padding-left: 6px; }
+.output { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.84rem/1.5 var(--font-mono); padding: 8px 12px; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; max-height: 360px; overflow: auto; min-width: 0; }
+.output.err { color: var(--bad); }
+.output:empty { display: none; }
+.foot { color: var(--muted); font-size: 0.84rem; }
+@media (max-width: 560px) { .cell { grid-template-columns: minmax(0, 1fr); } .gutter { text-align: left; padding: 0 0 2px; } }
+</style>
+
+<main>
+  <header style="display:grid;gap:10px">
+    <h1>Pyodide Notebook</h1>
+    <p class="lede">Python cells that share one interpreter, running in your own browser via Pyodide. The Python runtime is published inside this artifact, because artifacts can't download it from a CDN. Standard library only: artifacts won't serve the zip and wheel files that extra packages come in. Claude can also write and run cells for you.</p>
+    <div class="bar">
+      <button class="primary" id="boot">Start Python (≈12 MB)</button>
+      <button id="runall" disabled>Run all</button>
+      <button id="add">Add cell</button>
+      <button id="reset" disabled>Restart interpreter</button>
+      <span class="status" id="status">Python not started</span>
+    </div>
+  </header>
+
+  <section class="ask" aria-label="Ask Claude">
+    <form id="askf">
+      <input id="askq" type="text" placeholder="Ask Claude to compute something, e.g. simulate 10,000 dice rolls and show the distribution" aria-label="Question for Claude">
+      <button class="primary" type="submit" id="askb">Ask Claude</button>
+      <button type="button" id="asks" hidden>Stop</button>
+    </form>
+    <p class="why" id="askwhy" hidden></p>
+    <div class="reply" id="reply" aria-live="polite"></div>
+  </section>
+
+  <div class="cells" id="cells"></div>
+  <p class="foot">Cells are kept in this browser only. Example cells are marked; edit or delete them freely.</p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var EXAMPLES = [
+    "# Example: shared state. Variables persist between cells.\nimport sys, platform\nname = 'notebook'\nprint(sys.version.split()[0], platform.system())\nf'hello from {name}'",
+    "# Example: two dice, 10,000 rolls, standard library only.\nimport random\nfrom collections import Counter\nrandom.seed(7)\nrolls = [random.randint(1, 6) + random.randint(1, 6) for _ in range(10_000)]\nfor total, n in sorted(Counter(rolls).items()):\n    print(f'{total:>2} {\"#\" * (n // 60)} {n}')",
+    "# Example: the previous cell's variables are still here.\nimport statistics\nf'mean of {len(rolls):,} rolls: {statistics.mean(rolls):.3f}'"
+  ];
+  var KEY = "pynb.cells.v1";
+  var py = null, booting = null, count = 0, sample = null, ctrl = null;
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(Array.prototype.map.call(document.querySelectorAll(".cell"), function (c) { return { code: c.querySelector("textarea").value, claude: c.classList.contains("by-claude") }; }))); } catch (e) {}
+  }
+  function load() { try { var v = JSON.parse(localStorage.getItem(KEY) || "null"); if (Array.isArray(v) && v.length) return v; } catch (e) {} return EXAMPLES.map(function (c) { return { code: c }; }); }
+
+  function status(t, s) { $("status").textContent = t; $("status").dataset.s = s || ""; }
+  function grow(ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 600) + "px"; }
+
+  function addCell(code, opts) {
+    opts = opts || {};
+    var cell = document.createElement("div"); cell.className = "cell" + (opts.claude ? " by-claude" : "");
+    var g = document.createElement("div"); g.className = "gutter"; g.textContent = "In [ ]:";
+    var box = document.createElement("div"); box.className = "box";
+    var ta = document.createElement("textarea"); ta.className = "code"; ta.spellcheck = false; ta.value = code || ""; ta.setAttribute("aria-label", "Python code");
+    ta.id = "cell-" + Math.random().toString(36).slice(2, 9);
+    var tools = document.createElement("div"); tools.className = "tools";
+    var tag = document.createElement("span"); tag.className = "tag"; tag.textContent = opts.claude ? "written by Claude" : (/^# Example/.test(code || "") ? "example" : "shift+enter to run");
+    var right = document.createElement("span");
+    var run = document.createElement("button"); run.className = "ghost"; run.type = "button"; run.textContent = "Run";
+    var del = document.createElement("button"); del.className = "ghost"; del.type = "button"; del.textContent = "Delete";
+    right.appendChild(run); right.appendChild(del); tools.appendChild(tag); tools.appendChild(right);
+    box.appendChild(ta); box.appendChild(tools);
+    var og = document.createElement("div"); og.className = "gutter out";
+    var out = document.createElement("pre"); out.className = "output";
+    cell.appendChild(g); cell.appendChild(box); cell.appendChild(og); cell.appendChild(out);
+    $("cells").appendChild(cell);
+    run.onclick = function () { runCell(cell); };
+    del.onclick = function () { cell.remove(); save(); };
+    ta.addEventListener("input", function () { grow(ta); save(); });
+    ta.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && ev.shiftKey) { ev.preventDefault(); runCell(cell); }
+      else if (ev.key === "Tab") { ev.preventDefault(); var s = ta.selectionStart; ta.setRangeText("    ", s, ta.selectionEnd, "end"); }
+    });
+    requestAnimationFrame(function () { grow(ta); });
+    save();
+    return cell;
+  }
+
+  function boot() {
+    if (py) return Promise.resolve(py);
+    if (booting) return booting;
+    $("boot").disabled = true; status("Loading Python…");
+    booting = new Promise(function (resolve, reject) {
+      if (window.loadPyodide) return resolve();
+      var s = document.createElement("script"); s.src = "pyodide/pyodide.js";
+      s.onload = resolve; s.onerror = function () { reject(new Error("The bundled pyodide.js didn't load.")); };
+      document.head.appendChild(s);
+    }).then(function () {
+      status("Unpacking the standard library…");
+      return fetch("pyodide/python_stdlib.b64.txt").then(function (r) { if (!r.ok) throw new Error("stdlib file missing (" + r.status + ")"); return r.text(); });
+    }).then(function (b64) {
+      var bin = atob(b64.replace(/\s+/g, "")), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var stdlib = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+      status("Starting the interpreter…");
+      return window.loadPyodide({ indexURL: new URL("pyodide/", location.href).href, stdLibURL: stdlib });
+    }).then(function (p) {
+      py = p; status("Python " + p.runPython("import sys; sys.version.split()[0]") + " ready", "ready");
+      $("runall").disabled = false; $("reset").disabled = false; $("boot").hidden = true;
+      return p;
+    }).catch(function (e) {
+      booting = null; $("boot").disabled = false;
+      status("Couldn't start Python: " + (e && e.message ? e.message : e), "error"); throw e;
+    });
+    return booting;
+  }
+
+  function execute(code) {
+    return boot().then(function (p) {
+      var buf = [];
+      p.setStdout({ batched: function (t) { buf.push(t); } });
+      p.setStderr({ batched: function (t) { buf.push(t); } });
+      return p.runPythonAsync(code).then(function (r) {
+        var shown = r === undefined || r === null ? "" : String(r && r.toString ? r.toString() : r);
+        if (r && typeof r.destroy === "function") r.destroy();
+        return { ok: true, stdout: buf.join("\n"), result: shown };
+      }).catch(function (e) {
+        return { ok: false, stdout: buf.join("\n"), error: String(e && e.message ? e.message : e).split("\n").slice(-12).join("\n") };
+      });
+    });
+  }
+
+  function runCell(cell) {
+    count += 1; var n = count;
+    var g = cell.querySelector(".gutter"), og = cell.querySelector(".gutter.out"), out = cell.querySelector(".output");
+    cell.classList.add("running"); g.textContent = "In [*]:"; out.textContent = ""; out.classList.remove("err");
+    return execute(cell.querySelector("textarea").value).then(function (r) {
+      g.textContent = "In [" + n + "]:";
+      var text = [r.stdout, r.ok ? r.result : r.error].filter(Boolean).join(r.stdout ? "\n" : "");
+      out.textContent = text; out.classList.toggle("err", !r.ok);
+      og.textContent = text ? (r.ok ? "Out[" + n + "]:" : "Err[" + n + "]:") : "";
+      return r;
+    }, function (e) { g.textContent = "In [!]:"; out.textContent = String(e && e.message || e); out.classList.add("err"); return { ok: false, error: out.textContent }; })
+      .then(function (r) { cell.classList.remove("running"); return r; });
+  }
+
+  $("boot").onclick = function () { boot().catch(function () {}); };
+  $("add").onclick = function () { addCell("").querySelector("textarea").focus(); };
+  $("runall").onclick = function () {
+    var cells = Array.prototype.slice.call(document.querySelectorAll(".cell"));
+    cells.reduce(function (pr, c) { return pr.then(function () { return runCell(c); }); }, Promise.resolve());
+  };
+  $("reset").onclick = function () {
+    if (!py) return;
+    py.runPython("for _k in [k for k in globals() if not k.startswith('__')]:\n    del globals()[_k]");
+    count = 0;
+    document.querySelectorAll(".cell").forEach(function (c) { c.querySelector(".gutter").textContent = "In [ ]:"; c.querySelector(".gutter.out").textContent = ""; c.querySelector(".output").textContent = ""; });
+    status("Interpreter variables cleared", "ready");
+  };
+
+  load().forEach(function (c) { addCell(c.code, { claude: c.claude }); });
+
+  /* Claude writes and runs cells through a page tool */
+  function useCap(n) { try { if (window.claude && typeof window.claude.use === "function") return Promise.resolve(window.claude.use(n)).catch(function () { return null; }); } catch (e) {} return Promise.resolve(null); }
+  useCap("sample").then(function (s) {
+    if (!s) { $("askb").disabled = true; $("askwhy").textContent = "Claude isn't available in this view (signed out, opened outside claude.ai, or access declined). The notebook still works."; $("askwhy").hidden = false; return; }
+    sample = s;
+  });
+  var tools = [{
+    name: "run_python",
+    description: "Run Python code in the viewer's notebook (Pyodide, Python 3.13, standard library only: no numpy, pandas or matplotlib, no network, no pip). Each call adds a visible cell. State persists between calls and with the viewer's own cells. The value of the last expression is returned along with printed output.",
+    inputSchema: { type: "object", properties: { code: { type: "string" } }, required: ["code"] },
+    execute: function (input) {
+      var cell = addCell(String(input.code || ""), { claude: true });
+      cell.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      return runCell(cell).then(function (r) {
+        var o = { ok: r.ok, output: [r.stdout, r.ok ? r.result : r.error].filter(Boolean).join("\n") };
+        if (o.output.length > 4000) o.output = o.output.slice(0, 4000) + "\n…truncated";
+        return o;
+      });
+    }
+  }];
+  $("asks").onclick = function () { if (ctrl) ctrl.abort(); };
+  $("askf").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var q = $("askq").value.trim(); if (!q || !sample) return;
+    ctrl = new AbortController();
+    $("askb").disabled = true; $("asks").hidden = false; $("reply").textContent = "Thinking…";
+    boot().catch(function () {}).then(function () {
+      if (!py) throw { message: "Python didn't start, so Claude can't run code." };
+      return sample("You are working in a Python notebook. Use the run_python tool to compute the answer; don't guess numbers. Keep code short and print readable results (text tables or ASCII charts; there is no plotting library). Then answer in 2-4 plain sentences.\n\nTask: " + q, {
+        tools: tools, signal: ctrl.signal, cache: false,
+        onText: function (u) { $("reply").textContent = u.text || "Thinking…"; }
+      });
+    }).then(function (r) { $("reply").textContent = r.text; })
+      .catch(function (e) { $("reply").textContent = e && e.code === "not_granted" ? "You declined Claude access for this page." : (e && e.code === "rate_limited" ? "Rate limited. Wait a minute and try again." : "Couldn't finish: " + ((e && (e.code ? e.code + ": " : "") + (e.message || "")) || e)); })
+      .then(function () { $("askb").disabled = false; $("asks").hidden = true; });
+  });
+})();
+</script>

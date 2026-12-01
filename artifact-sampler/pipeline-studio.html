@@ -1,0 +1,177 @@
+<title>Pipeline Studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a process sheet. Left: the pipeline as a numbered rail of step cards (sources → transforms → Claude → review → sinks). Right: pipelines, runs and the attributed run log. */
+:root{
+  --bg:#f1f3f2; --surface:#ffffff; --sunk:#e8ecea; --ink:#16201d; --muted:#5a6762; --line:#d3dad7;
+  --accent:#1d6b5c; --accent-ink:#ffffff; --soft:#dcebe6;
+  --k-source:#2b5f9e; --k-transform:#5b6a74; --k-claude:#b0602a; --k-review:#6a4aa8; --k-sink:#2f7a45;
+  --ok:#2f7a45; --warn:#9a6a00; --bad:#b23b2b; --add:#e3f1e6; --del:#f6e2df;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#111715; --surface:#19211e; --sunk:#141b18; --ink:#e3ebe7; --muted:#97a6a0; --line:#2b3632;
+  --accent:#5fc0a8; --accent-ink:#0b1714; --soft:#1d2e29;
+  --k-source:#79a9e6; --k-transform:#9aa9b3; --k-claude:#e59a63; --k-review:#ab91e6; --k-sink:#71c28a;
+  --ok:#71c28a; --warn:#e0b04a; --bad:#ee7d6c; --add:#1b3023; --del:#3a201c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111715; --surface:#19211e; --sunk:#141b18; --ink:#e3ebe7; --muted:#97a6a0; --line:#2b3632;
+  --accent:#5fc0a8; --accent-ink:#0b1714; --soft:#1d2e29;
+  --k-source:#79a9e6; --k-transform:#9aa9b3; --k-claude:#e59a63; --k-review:#ab91e6; --k-sink:#71c28a;
+  --ok:#71c28a; --warn:#e0b04a; --bad:#ee7d6c; --add:#1b3023; --del:#3a201c; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.45}
+.wrap{max-width:1240px;margin:0 auto;padding-block:20px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;justify-content:space-between}
+h1{font-family:var(--display);font-size:30px;line-height:1.05;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.sub{color:var(--muted);margin:6px 0 0;max-width:66ch}
+h2{font-family:var(--display);font-size:17px;margin:0}
+h3{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0;font-weight:600}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 11px;font-weight:500}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:4px 7px}
+button.ghost:hover:not(:disabled){color:var(--ink);border-color:var(--line)}
+button.danger{color:var(--bad)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--bg);min-width:0}
+textarea{width:100%;resize:vertical;min-height:58px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.toolbar .name{flex:1 1 220px;font-family:var(--display);font-size:18px;font-weight:600;background:transparent;border-color:transparent;padding:4px 6px}
+.toolbar .name:hover,.toolbar .name:focus{border-color:var(--line)}
+.status{font-size:13px;color:var(--muted);min-height:1.4em}
+.status.err{color:var(--bad)}
+.banner{border:1px dashed var(--k-claude);background:var(--soft);border-radius:8px;padding:8px 10px;font-size:13px}
+.rail{display:flex;flex-direction:column;gap:0;counter-reset:step}
+.step{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px}
+.step .node{display:flex;flex-direction:column;align-items:center}
+.step .num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-family:var(--mono);font-size:12px;font-weight:500;color:var(--surface);background:var(--kc)}
+.step .wire{flex:1;width:2px;background:var(--line);margin:4px 0 0}
+.step:last-child .wire{display:none}
+.card{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--kc);border-radius:8px;padding:10px 12px;margin-bottom:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.k-source{--kc:var(--k-source)} .k-transform{--kc:var(--k-transform)} .k-claude{--kc:var(--k-claude)} .k-review{--kc:var(--k-review)} .k-sink{--kc:var(--k-sink)}
+.card-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.kind{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--kc);font-weight:600}
+.title{font-weight:600}
+.counts{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;display:flex;gap:6px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:500;border:1px solid var(--line);background:var(--sunk);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:currentColor;background:transparent}
+.pill.warn{color:var(--warn);border-color:currentColor;background:transparent}
+.pill.bad{color:var(--bad);border-color:currentColor;background:transparent}
+.pill.run{color:var(--accent);border-color:currentColor;background:transparent}
+.cfg{display:flex;flex-wrap:wrap;gap:8px 12px}
+.cfg label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);flex:1 1 160px;min-width:0}
+.cfg label.wide{flex-basis:100%}
+.cfg input,.cfg select,.cfg textarea{color:var(--ink);font-size:13px}
+.cfg .mono,.mono{font-family:var(--mono);font-size:12.5px}
+.errors{margin:0;padding:6px 10px 6px 26px;border-radius:6px;background:var(--del);color:var(--bad);font-size:12.5px}
+.notes{margin:0;padding-left:18px;color:var(--muted);font-size:12.5px}
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:6px;max-height:360px;overflow-y:auto}
+table{border-collapse:collapse;width:max-content;min-width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top;min-width:7ch;max-width:320px}
+td.mono,.decide button,.lbl select{white-space:nowrap}
+th{position:sticky;top:0;background:var(--sunk);font-weight:600;font-size:11.5px;color:var(--muted);white-space:nowrap;z-index:1}
+td{overflow-wrap:anywhere}
+td.added,th.added{background:var(--add)}
+tr.dropped td{background:var(--del);text-decoration:line-through;color:var(--muted)}
+.more{font-size:12px;color:var(--muted)}
+.foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.addbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-left:44px}
+.review-sum{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.conf{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:12px}
+.conf i{display:block;width:44px;height:6px;border-radius:3px;background:var(--sunk);position:relative;overflow:hidden}
+.conf i b{position:absolute;inset:0 auto 0 0;background:var(--accent)}
+.conf.low i b{background:var(--warn)}
+.decide{display:flex;gap:4px;flex-wrap:nowrap}
+.decide button{padding:3px 8px;font-size:12px}
+.decide button.on.acc{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.decide button.on.rej{background:var(--bad);border-color:var(--bad);color:var(--surface)}
+tr.accepted td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
+tr.rejected td{color:var(--muted)}
+tr.rejected td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+.lbl{font-weight:600}
+.lbl select{font-size:12px;padding:2px 4px}
+.side .list{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
+.side .list button{width:100%;text-align:left;display:flex;justify-content:space-between;gap:8px;border-color:transparent;background:transparent;padding:6px 8px}
+.side .list button.cur{background:var(--soft);border-color:var(--line)}
+.side .list .meta{color:var(--muted);font-size:12px;font-family:var(--mono);white-space:nowrap}
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:520px;overflow-y:auto;font-size:12.5px}
+.log li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;border-bottom:1px solid var(--line);padding-bottom:5px}
+.log li.empty{display:block;border:0}
+.log time{font-family:var(--mono);color:var(--muted);font-size:11.5px}
+.who{font-weight:600}
+.who.claude{color:var(--k-claude)} .who.page{color:var(--muted)} .who.person{color:var(--accent)}
+.empty{color:var(--muted);font-size:13px;padding:6px 0}
+.hint{color:var(--muted);font-size:12.5px;margin:0}
+details summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+@media (prefers-reduced-motion:no-preference){.pill.run{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.45}}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Pipeline Studio</h1>
+      <p class="sub">Link a source, chain visible steps, let Claude propose, and approve every row before anything is written. Each step shows rows in and out, the first rows, and its errors.</p>
+    </div>
+    <div class="toolbar"><span class="status" id="caps">Connecting…</span></div>
+  </header>
+
+  <div class="grid">
+    <main class="panel">
+      <div class="toolbar">
+        <input class="name" id="pname" aria-label="Pipeline name" placeholder="Untitled pipeline">
+        <label class="hint" for="keycol">Row key</label>
+        <input id="keycol" class="mono" style="width:90px" placeholder="ID">
+        <button id="save">Save</button>
+        <button id="run" class="primary">Run pipeline</button>
+        <button id="stop" hidden>Stop</button>
+      </div>
+      <div id="exbanner" class="banner" hidden>Example pipeline. It reads a synthetic test Sheet of made-up support tickets. Point the source at your own Sheet to use it for real.</div>
+      <div class="status" id="status">Loading pipelines…</div>
+      <div class="rail" id="rail">
+        <p class="empty">No pipeline loaded yet. Pick one on the right, or start a new one.</p>
+      </div>
+      <div class="addbar" id="addbar">
+        <h3>Add step</h3>
+        <button data-add="sheet">Sheet range</button>
+        <button data-add="csv">CSV upload</button>
+        <button data-add="filter">Filter</button>
+        <button data-add="map">Rename / keep</button>
+        <button data-add="dedupe">Dedupe</button>
+        <button data-add="claude">Claude classify</button>
+        <button data-add="review">Review</button>
+        <button data-add="sinkSheet">Write to Sheet</button>
+        <button data-add="sinkDoc">Claude Doc summary</button>
+      </div>
+    </main>
+
+    <aside class="side" style="display:flex;flex-direction:column;gap:16px">
+      <section class="panel">
+        <div class="toolbar"><h2 style="flex:1">Pipelines</h2><button id="newp">New</button><button id="dupp">Duplicate</button></div>
+        <ul class="list" id="plist"><li class="empty">Saved pipelines appear here.</li></ul>
+      </section>
+      <section class="panel">
+        <h2>Runs</h2>
+        <ul class="list" id="rlist"><li class="empty">Each run is kept here with its counts and decisions.</li></ul>
+      </section>
+      <section class="panel">
+        <div class="toolbar"><h2 style="flex:1">Run log</h2><span class="pill" id="logn">0</span></div>
+        <ul class="log" id="log"><li class="empty">Who did what appears here: you, Claude, or the page.</li></ul>
+      </section>
+      <section class="panel">
+        <details>
+          <summary>How writes are guarded</summary>
+          <p class="hint" style="margin-top:8px">Nothing reaches a Sheet or Doc until a person accepts rows and presses the write button. Before a Sheet write the page re-reads the source range and refuses if it changed since the run, and refuses if the target tab already holds data. After writing it reads the tab back and checks the row count. Sheets has no conditional write, so an edit made in the second between check and write is not caught.</p>
+        </details>
+      </section>
+    </aside>
+  </div>
+</div>
+<script src="pipeline-studio.js"></script>

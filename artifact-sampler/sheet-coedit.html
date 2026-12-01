@@ -1,0 +1,1014 @@
+<title>Sheet Co-edit</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: the linked Google Sheet as an editable grid on the left (its own scroll box, sticky headers); Claude's chat and the attributed change log on the right. The unit of co-editing is the cell. */
+:root {
+  --bg: #e8ecea; --surface: #ffffff; --sunk: #f2f5f3; --head: #e3e9e6; --ink: #151b18; --muted: #59655f; --line: #cfd8d3; --gridline: #dde4e0;
+  --you: #1d5f8c; --claude: #b85a2b; --sheets: #237a4b; --on-accent: #ffffff; --ok: #237a4b; --bad: #b3372f; --warn: #9a6b0c;
+  --font-display: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0d1110; --surface: #151a18; --sunk: #111614; --head: #1b2220; --ink: #e2e8e5; --muted: #95a29c; --line: #29322e; --gridline: #222a27;
+  --you: #6fb2e3; --claude: #ec9466; --sheets: #5cc98f; --on-accent: #0d1110; --ok: #5cc98f; --bad: #f27a70; --warn: #e0b45a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0d1110; --surface: #151a18; --sunk: #111614; --head: #1b2220; --ink: #e2e8e5; --muted: #95a29c; --line: #29322e; --gridline: #222a27;
+  --you: #6fb2e3; --claude: #ec9466; --sheets: #5cc98f; --on-accent: #0d1110; --ok: #5cc98f; --bad: #f27a70; --warn: #e0b45a; color-scheme: dark }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-body); }
+p { margin: 0; }
+.app { height: 100%; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; padding-block: 14px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+h1 { font: 700 1.45rem/1 var(--font-display); margin: 0; letter-spacing: -0.01em; }
+h1 small { font: 500 0.7rem var(--font-mono); color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-left: 6px; vertical-align: middle; }
+.spacer { flex: 1; }
+.here { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.8rem; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 9px 2px 6px; max-width: 220px; }
+.chip .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--you); }
+.chip.claude .dot { background: var(--claude); }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lamps { font: 500 0.7rem var(--font-mono); color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; text-transform: uppercase; letter-spacing: .05em; }
+.lamps [data-s="live"] { color: var(--ok); } .lamps [data-s="off"] { color: var(--bad); }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 390px); gap: 12px; min-height: 0; }
+@media (max-width: 900px) { .app { height: auto; } .main { grid-template-columns: minmax(0, 1fr); } .side { height: 75vh; } .gridbox { height: 60vh; } }
+
+/* sheet side */
+.sheetwrap { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; min-height: 0; min-width: 0; }
+.sheetbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 7px 10px; font-size: 0.82rem; }
+.sheetbar b { font: 600 0.78rem var(--font-display); text-transform: uppercase; letter-spacing: .06em; color: var(--sheets); }
+.sheetbar input { flex: 1 1 220px; min-width: 0; font-size: 0.8rem; padding: 5px 8px; }
+.sheetbar button { padding: 4px 10px; }
+.sheetbar .st { color: var(--muted); flex: 1 1 100%; overflow-wrap: anywhere; }
+.sheetbar .st.bad { color: var(--bad); }
+.sheetbar details { flex: 1 1 100%; color: var(--muted); font-size: 0.78rem; }
+.sheetbar details summary { cursor: pointer; }
+.sheetbar details p { margin-top: 4px; max-width: 70ch; }
+.race { color: var(--warn); }
+.sugbar { display: grid; gap: 6px; border: 1px dashed var(--claude); background: color-mix(in srgb, var(--claude) 8%, var(--surface)); border-radius: 10px; padding: 8px 12px; }
+.sgrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.sgrow + .sgrow { border-top: 1px dashed color-mix(in srgb, var(--claude) 40%, transparent); padding-top: 6px; }
+.sgrow b { color: var(--claude); }
+.sgrow .list { font-size: 0.82rem; color: var(--muted); flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.sgrow .list code { font: 0.74rem var(--font-mono); color: var(--ink); }
+
+.gridbox { position: relative; overflow: auto; min-height: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table.grid { border-collapse: separate; border-spacing: 0; font-size: 0.84rem; table-layout: fixed; }
+.grid col.rh { width: 44px; } .grid col.c { width: 150px; } .grid col.c.wide { width: 240px; }
+.grid th { position: sticky; background: var(--head); color: var(--muted); font: 500 0.72rem var(--font-mono); z-index: 2; border-right: 1px solid var(--gridline); border-bottom: 1px solid var(--line); }
+.grid thead th { top: 0; height: 26px; z-index: 3; }
+.grid tbody th { left: 0; text-align: center; }
+.grid thead th:first-child { left: 0; z-index: 4; }
+.grid td { position: relative; height: 30px; padding: 0 8px; border-right: 1px solid var(--gridline); border-bottom: 1px solid var(--gridline); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: cell; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.grid tr.hdr td { font-weight: 600; background: var(--sunk); }
+.grid td:focus-visible { outline: 2px solid var(--you); outline-offset: -2px; }
+.grid td.by-human { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--you) 70%, transparent); }
+.grid td.by-claude { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--claude) 70%, transparent); }
+.grid td.by-sheets { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--sheets) 70%, transparent); }
+.grid td.pending { color: var(--muted); font-style: italic; }
+.grid td.flash { background: color-mix(in srgb, var(--sheets) 14%, var(--surface)); }
+.grid td.ghost { background: color-mix(in srgb, var(--claude) 7%, var(--surface)); outline: 1.5px dashed var(--claude); outline-offset: -2px; }
+.grid td.ghost .old { text-decoration: line-through; color: var(--muted); margin-right: 6px; }
+.grid td.ghost .new { color: var(--claude); font-weight: 600; }
+.grid td.ai { outline: 2px solid var(--claude); outline-offset: -2px; }
+.grid td.peer { outline: 2px solid var(--you); outline-offset: -2px; }
+.grid td .tag { position: absolute; right: 2px; top: 2px; font: 500 0.6rem/1.3 var(--font-mono); padding: 0 4px; border-radius: 3px; background: var(--claude); color: var(--on-accent); pointer-events: none; }
+.grid td.peer .tag { background: var(--you); }
+.grid td.editing { padding: 0; outline: 2px solid var(--you); outline-offset: -2px; overflow: visible; }
+.grid td.editing input { width: 100%; height: 100%; box-sizing: border-box; border: 0; border-radius: 0; padding: 0 8px; font: inherit; background: var(--surface); }
+.grid td.editing input:focus-visible { outline: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 0.7rem var(--font-mono); color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+
+input, textarea, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+button { font: 600 0.82rem var(--font-body); border-radius: 8px; padding: 6px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--you); border-color: var(--you); color: var(--on-accent); }
+button.claude { background: var(--claude); border-color: var(--claude); color: var(--on-accent); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface); color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--claude); color: var(--on-accent); }
+
+/* chat side */
+.side { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; overflow: hidden; }
+.sidehead { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--sunk); }
+.status { font-size: 0.8rem; color: var(--muted); flex: 1 1 100%; overflow-wrap: anywhere; }
+.status.working { color: var(--claude); }
+.log { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 92%; padding: 8px 11px; border-radius: 11px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; }
+.msg.user { align-self: flex-end; background: var(--you); color: var(--on-accent); border-bottom-right-radius: 3px; }
+.msg.bot { align-self: flex-start; background: var(--sunk); border: 1px solid var(--line); border-bottom-left-radius: 3px; }
+.msg.err { color: var(--bad); }
+.ev { align-self: stretch; font: 0.72rem/1.4 var(--font-mono); color: var(--muted); overflow-wrap: anywhere; padding-left: 8px; border-left: 2px solid var(--you); }
+.ev.c { border-left-color: var(--claude); }
+.ev.s { border-left-color: var(--sheets); }
+.ev.x { border-left-color: var(--bad); color: var(--bad); }
+.ev.undone { text-decoration: line-through; opacity: .6; }
+.hello { color: var(--muted); font-size: 0.86rem; display: grid; gap: 8px; }
+.sugg { display: flex; flex-wrap: wrap; gap: 5px; }
+.sugg button { font: 0.78rem var(--font-body); padding: 4px 9px; border-radius: 999px; }
+form.say { display: flex; gap: 6px; padding: 9px; border-top: 1px solid var(--line); background: var(--sunk); }
+form.say textarea { flex: 1; min-width: 0; resize: none; min-height: 40px; max-height: 120px; box-sizing: border-box; font-size: 0.9rem; }
+details.diag { font-size: 0.8rem; color: var(--muted); }
+details.diag summary { cursor: pointer; }
+details.diag pre { font: 0.7rem/1.4 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--ink); }
+.toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 9px; padding: 8px 14px; font-size: 0.85rem; z-index: 20; max-width: min(90vw, 520px); }
+@media (prefers-reduced-motion: no-preference) { .grid td { transition: background-color .6s; } }
+</style>
+
+<div class="app">
+  <header>
+    <h1>Sheet Co-edit <small>v2</small></h1>
+    <div class="here" id="here" aria-label="Who is here"></div>
+    <div class="spacer"></div>
+    <div class="lamps"><span id="l-sheet" data-s="wait">sheet · checking</span><span id="l-db" data-s="wait">log · checking</span><span id="l-room" data-s="wait">room · checking</span><span id="l-ai" data-s="wait">claude · checking</span></div>
+  </header>
+  <div class="main">
+    <section class="sheetwrap" aria-label="Sheet">
+      <div class="sheetbar">
+        <b>Sheet</b>
+        <input id="sheet-id" placeholder="Google Sheet URL or ID" aria-label="Google Sheet URL or ID">
+        <input id="sheet-tab" placeholder="Tab" aria-label="Tab name" style="flex: 0 1 110px">
+        <button type="button" id="sheet-save">Connect</button>
+        <button type="button" id="sheet-refresh" disabled>Refresh</button>
+        <p class="st" id="sheet-st">Not connected.</p>
+        <div class="legend" aria-label="Who last changed a cell"><span><i style="background: var(--you)"></i>you / teammate</span><span><i style="background: var(--claude)"></i>Claude</span><span><i style="background: var(--sheets)"></i>edited in Sheets</span><span><i style="outline: 1.5px dashed var(--claude); background: transparent"></i>suggestion</span></div>
+        <details><summary>How co-editing works</summary>
+          <p>Every edit, yours or Claude's, takes a short lease on each cell it touches, so two people (or you and Claude) can't write the same cell at once. Before writing, the page re-reads those cells from Google Sheets and refuses the write if any of them changed since the editor saw them. Each change is logged with who made it, and Undo puts back the previous value only if nobody has changed the cell since. Edits made directly in Google Sheets are picked up every 30 seconds and after every write, and logged as “edited in Sheets”.</p>
+          <p class="race">Remaining race: Google Sheets has no conditional writes. An edit made in Google Sheets in the second or so between the page's re-read and its write is overwritten without warning. Leases only coordinate people using this page.</p>
+        </details>
+      </div>
+      <div class="sugbar" id="sugbar" hidden></div>
+      <div class="gridbox" id="gridbox"><table class="grid" id="grid" aria-label="Sheet cells A1:H50"></table></div>
+    </section>
+    <section class="side" aria-label="Claude">
+      <div class="sidehead">
+        <div class="seg" role="group" aria-label="How Claude changes cells">
+          <button type="button" id="m-direct" aria-pressed="true">Direct</button>
+          <button type="button" id="m-suggest" aria-pressed="false">Suggest</button>
+        </div>
+        <button type="button" id="undo-me" title="Undo your last change">Undo mine</button>
+        <button type="button" id="undo-ai" title="Undo Claude's last change">Undo Claude's</button>
+        <p class="status" id="status">Claude is idle.</p>
+      </div>
+      <div class="log" id="log">
+        <div class="hello" id="hello">
+          <p>Click a cell to edit it; Enter saves to Google Sheets. Ask Claude to change cells. In Direct mode Claude writes up to 6 cells at once; bigger changes, and everything in Suggest mode, show as dashed suggestions you accept or reject.</p>
+          <div class="sugg" id="sugg"></div>
+          <details class="diag" id="diag"><summary>Diagnostics</summary>
+            <p>Runs scripted scenarios against the real sheet in cells H47:H50, then puts those cells back.</p>
+            <p><button type="button" id="selftest">Run self-test</button></p>
+            <pre id="testout">Not run.</pre>
+          </details>
+        </div>
+      </div>
+      <form class="say" id="sayf">
+        <textarea id="in" rows="1" placeholder="e.g. mark T-02 as Review and add a note" aria-label="Message to Claude"></textarea>
+        <button class="primary" type="submit" id="send">Send</button>
+        <button type="button" id="stop" hidden>Stop</button>
+      </form>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var ROWS = 50, COLS = 8, RANGE = "A1:H50", DIRECT_MAX = 6, POLL_MS = 30000;
+  var SHEETS = "Google Sheets";
+  var TAB = Math.random().toString(36).slice(2, 10);
+  var room = null, user = null, sample = null, mcp = null, myId = null, myColor = "#1d5f8c";
+  var sheetCfg = null;                 // {id, tab} from config/sheet
+  var grid = blankGrid(), gridLoaded = false, lastReadAt = 0, readErr = null;
+  var overlay = new Map();             // a1 -> {value, actor} optimistic, not yet confirmed
+  var flash = new Map();               // a1 -> until (ms) after a hand edit lands
+  var events = [], eventsLoaded = false, seenEvents = new Set();
+  var suggestions = [];
+  var peers = [];
+  var editing = null;                  // {a1, base, value, renew}
+  var turn = null, lastTurnAt = 0;
+  var writing = 0, writeEpoch = 0, lastWriteAt = 0;
+  var testHook = {};                   // self-test only: {beforeReread: async fn}
+  var mode = "direct";
+  try { mode = localStorage.getItem("sc-mode") === "suggest" ? "suggest" : "direct"; } catch (e) {}
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function err(code, message) { var e = new Error(message); e.code = code; return e; }
+  function errText(e) { return e ? (e.message || e.code || String(e)) : "failed"; }
+  function useCap(n) { try { if (window.claude && typeof window.claude.use === "function") return Promise.resolve(window.claude.use(n)).catch(function () { return null; }); } catch (e) {} return Promise.resolve(null); }
+  function lamp(id, s, t) { $(id).dataset.s = s; $(id).textContent = t; }
+  var toastT = null;
+  function toast(t) { $("toast").textContent = t; $("toast").hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { $("toast").hidden = true; }, 4200); }
+  function newId(p) { return (p || "x") + "-" + Math.random().toString(36).slice(2, 7); }
+  function clip(s, n) { s = String(s == null ? "" : s); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  function copy(o) { return o ? JSON.parse(JSON.stringify(o)) : o; }
+  function cellStr(v) { return v == null ? "" : String(v); }
+  function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+
+  /* ---------- cells ---------- */
+  function blankGrid() { var g = []; for (var r = 0; r < ROWS; r++) { var row = []; for (var c = 0; c < COLS; c++) row.push(""); g.push(row); } return g; }
+  function colL(c) { return String.fromCharCode(65 + c); }
+  function A1(r, c) { return colL(c) + (r + 1); }
+  function parseA1(s) {
+    var m = /^\s*([A-Za-z])([0-9]{1,3})\s*$/.exec(String(s == null ? "" : s));
+    var c = m ? m[1].toUpperCase().charCodeAt(0) - 65 : -1, r = m ? +m[2] - 1 : -1;
+    if (!m || c < 0 || c >= COLS || r < 0 || r >= ROWS) throw err("invalid", "“" + clip(s, 12) + "” isn't a cell in " + RANGE + ".");
+    return { r: r, c: c, a1: A1(r, c) };
+  }
+  function parseRange(s) {
+    var p = String(s == null ? "" : s).replace(/^.*!/, "").split(":");
+    var a = parseA1(p[0]), b = p[1] ? parseA1(p[1]) : a;
+    return { r0: Math.min(a.r, b.r), r1: Math.max(a.r, b.r), c0: Math.min(a.c, b.c), c1: Math.max(a.c, b.c) };
+  }
+  function boxOf(list) {
+    var b = { r0: ROWS, r1: -1, c0: COLS, c1: -1 };
+    list.forEach(function (a) { var p = parseA1(a); b.r0 = Math.min(b.r0, p.r); b.r1 = Math.max(b.r1, p.r); b.c0 = Math.min(b.c0, p.c); b.c1 = Math.max(b.c1, p.c); });
+    return b;
+  }
+  function boxA1(b) { return A1(b.r0, b.c0) + ":" + A1(b.r1, b.c1); }
+  function qTab(t) { return /^[A-Za-z0-9_]+$/.test(t) ? t : "'" + String(t).replace(/'/g, "''") + "'"; }
+  function gridGet(a1) { var p = parseA1(a1); return grid[p.r][p.c]; }
+  function gridSet(a1, v) { var p = parseA1(a1); grid[p.r][p.c] = cellStr(v); }
+  function shown(a1) { var o = overlay.get(a1); return o ? o.value : gridGet(a1); }
+  function toGrid(values) {
+    var g = blankGrid();
+    (values || []).forEach(function (row, r) { if (r >= ROWS || !Array.isArray(row)) return; row.forEach(function (v, c) { if (c < COLS) g[r][c] = cellStr(v); }); });
+    return g;
+  }
+
+  /* ================= store seam =================
+     The ONLY place that touches the platform db (same seam as workspace v1).
+     Collections: events/<id> (one attributed event per change), locks/<tab!A1> (per-cell leases),
+     suggestions/<id> (ghost values waiting for a person), config/sheet ({id, tab}), tests/last.
+     The cell values themselves live in Google Sheets, not here. */
+  var store = (function () {
+    var raw = null;
+    function need() { if (!raw) throw err("unavailable", "The shared log isn't available here."); return raw; }
+    return {
+      attach: function (db) { raw = db || null; },
+      ok: function () { return !!raw; },
+      get: function (path) { return need().doc(path).get(); },
+      set: function (path, data) { return need().doc(path).set(data); },
+      update: function (path, data) { return need().doc(path).update(data); },
+      del: function (path) { return need().doc(path).delete(); },
+      acquire: function (path, opts) { return need().doc(path).acquire(opts); },
+      list: function (coll) { return need().collection(coll).get(); },
+      watch: function (coll, q, onNext, onErr) {
+        var c = need().collection(coll); q = q || {};
+        if (q.where) c = c.where(q.where[0], q.where[1], q.where[2]);
+        if (q.orderBy) c = c.orderBy(q.orderBy[0], q.orderBy[1]);
+        if (q.limit) c = c.limit(q.limit);
+        return c.onSnapshot(onNext, onErr);
+      }
+    };
+  })();
+
+  /* ================= Google Sheets (viewer-side mcp) =================
+     get_values / update_values on the viewer's own connector. update_values skips null cells,
+     so a bounding-box write with nulls touches only the target cells.
+     RACE WINDOW: Sheets has no conditional write. A hand edit landing between our re-read
+     (get_values) and our write (update_values), about one connector round trip, is overwritten. */
+  function valuesOf(p) {
+    if (p && typeof p === "object" && p.content && typeof p.content === "object" && !Array.isArray(p.content)) p = p.content;   // sometimes wrapped as {content: {range, values}}
+    if (p && typeof p === "object" && Array.isArray(p.values)) return p.values;
+    if (p && typeof p === "object" && Array.isArray(p.valueRanges)) return (p.valueRanges[0] && p.valueRanges[0].values) || [];
+    return [];   // empty range: Sheets omits values
+  }
+  async function sheetRead(range) {
+    if (!mcp || !sheetCfg) throw err("unavailable", "Google Sheets isn't reachable from this view.");
+    var r = await mcp.callTool(SHEETS, "get_values", { spreadsheetId: sheetCfg.id, range: range }, { cache: false });
+    return valuesOf(r && r.payload);
+  }
+  async function readCells(list) {
+    var b = boxOf(list), vals = await sheetRead(qTab(sheetCfg.tab) + "!" + boxA1(b)), out = {};
+    list.forEach(function (a) { var p = parseA1(a); out[a] = cellStr((vals[p.r - b.r0] || [])[p.c - b.c0]); });
+    return out;
+  }
+  function writeCells(map) {   // {A1: value}
+    var keys = Object.keys(map), b = boxOf(keys), rows = [];
+    for (var r = b.r0; r <= b.r1; r++) { var row = []; for (var c = b.c0; c <= b.c1; c++) { var a = A1(r, c); row.push(Object.prototype.hasOwnProperty.call(map, a) ? cellStr(map[a]) : null); } rows.push(row); }
+    return mcp.callTool(SHEETS, "update_values", { spreadsheetId: sheetCfg.id, range: qTab(sheetCfg.tab) + "!" + boxA1(b), values: rows }, { cache: false });
+  }
+  function sheetErrText(e) {
+    var c = e && e.code;
+    if (c === "server_not_connected") return "Add Google Sheets in claude.ai Settings → Connectors.";
+    if (c === "needs_reauth") return "Reconnect Google Sheets in claude.ai Settings → Connectors.";
+    if (c === "selection_required") return "Choose which Google Sheets connector this page should use when claude.ai asks.";
+    if (c === "not_in_manifest" || c === "approval_required" || c === "consent_required") return "Google Sheets isn't allowed for this page yet. Press Refresh and allow it.";
+    if (c === "blocked_by_policy") return "Your organization blocks Google Sheets for this page.";
+    if (c === "server_unavailable") return "Google Sheets didn't answer. It will try again on the next poll.";
+    return errText(e);
+  }
+
+  /* ---------- reading the sheet: one read now, then a 30 s watch ---------- */
+  var watchOff = null, pollTimer = null;
+  function pollNow() {
+    if (!mcp || !sheetCfg) return Promise.resolve(false);
+    var ep = writeEpoch;
+    return sheetRead(qTab(sheetCfg.tab) + "!" + RANGE).then(function (v) {
+      readErr = null;
+      if (ep === writeEpoch && !writing) handleSheetData(v);
+      startWatch();
+      drawSheetbar();
+      return true;
+    }, function (e) {
+      readErr = e;
+      if (/needs_reauth|server_not_connected|blocked_by_policy|not_in_manifest/.test(e && e.code)) { grid = blankGrid(); gridLoaded = false; render(); }
+      drawSheetbar();
+      return false;
+    });
+  }
+  function startWatch() {
+    if (watchOff || !mcp || !sheetCfg || typeof mcp.watchTool !== "function") return;
+    var input = { spreadsheetId: sheetCfg.id, range: qTab(sheetCfg.tab) + "!" + RANGE };
+    watchOff = mcp.watchTool(SHEETS, "get_values", input, function (ev) {
+      if (ev.type === "data") {
+        if (writing || Date.now() - lastWriteAt < 4000) return;   // may predate our own write; the post-write read covers it
+        readErr = null; handleSheetData(valuesOf(ev.result && ev.result.payload)); drawSheetbar();
+      } else {
+        readErr = ev.error; drawSheetbar();
+        if (ev.error && ev.error.code === "bad_request" && !pollTimer) { watchOff = function () {}; pollTimer = setInterval(pollNow, POLL_MS); }
+      }
+    }, { refetchInterval: POLL_MS });
+  }
+  function stopWatch() { if (watchOff) { try { watchOff(); } catch (e) {} watchOff = null; } if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+  /* New sheet values arrive. Cells that differ from what we last saw and that no logged
+     event explains are edits made directly in Google Sheets. We wait a moment before
+     judging, so another viewer's event (which can trail their write) gets to land first. */
+  function handleSheetData(values) {
+    var next = toGrid(values), changed = [], first = !gridLoaded;
+    for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) {
+      var a = A1(r, c);
+      if (!first && next[r][c] !== grid[r][c] && !overlay.has(a) && !(editing && editing.a1 === a)) changed.push({ a1: a, before: grid[r][c], after: next[r][c] });
+    }
+    var keepEditing = editing ? grid[parseA1(editing.a1).r][parseA1(editing.a1).c] : null;
+    grid = next; gridLoaded = true; lastReadAt = Date.now();
+    if (editing && keepEditing !== next[parseA1(editing.a1).r][parseA1(editing.a1).c]) toast(editing.a1 + " changed in Google Sheets while you were typing. Saving will be refused unless you start again.");
+    render();
+    if (first) setTimeout(checkDrift, 2500);
+    if (changed.length) setTimeout(function () { attributeSheetEdits(changed); }, 2500);
+  }
+  function expectedMap() {   // a1 -> value the event log says the cell should hold
+    var m = new Map();
+    for (var i = events.length - 1; i >= 0; i--) {
+      var e = events[i];
+      if (!/^(edit|batch|accept|undo|sheets)$/.test(e.op) || !Array.isArray(e.cells)) continue;
+      e.cells.forEach(function (c) { m.set(c.a1, { v: cellStr(c.after), ev: e.id }); });
+    }
+    return m;
+  }
+  function attributeSheetEdits(list) {
+    if (!store.ok() || !eventsLoaded) return;
+    var exp = expectedMap();
+    var hand = list.filter(function (c) { var x = exp.get(c.a1); return gridGet(c.a1) === c.after && (!x || x.v !== c.after); });
+    logSheetsEdit(hand, exp);
+  }
+  function checkDrift() {   // on load: cells whose value no longer matches the log were changed in Sheets while nobody watched
+    if (!store.ok() || !eventsLoaded || !gridLoaded) return;
+    var exp = expectedMap(), hand = [];
+    exp.forEach(function (x, a) { if (gridGet(a) !== x.v) hand.push({ a1: a, before: x.v, after: gridGet(a) }); });
+    logSheetsEdit(hand, exp);
+  }
+  function logSheetsEdit(hand, exp) {
+    if (!hand.length) return;
+    var sig = hand.map(function (c) { var x = exp.get(c.a1); return c.a1 + "|" + c.before + "|" + c.after + "|" + (x ? x.ev : ""); }).join(";");
+    var id = "hs-" + hash(sig) + "-" + hash(sheetCfg ? sheetCfg.id : "");   // same id from every viewer that sees it
+    hand.forEach(function (c) { flash.set(c.a1, Date.now() + 6000); });
+    render(); setTimeout(render, 6100);
+    store.set("events/" + id, { actor: "sheets", by: null, op: "sheets", label: "", cells: hand.map(function (c) { return { a1: c.a1, before: c.before, after: c.after }; }), tab: sheetCfg.tab, at: Date.now(), undone: false, seenBy: myId }).catch(function () {});
+  }
+
+  /* ================= writes ================= */
+  var writeQ = Promise.resolve();
+  function serial(q, fn) { var p = q.then(fn, fn); return { p: p, q: p.catch(function () {}) }; }
+  function enqueueWrite(fn) { var r = serial(writeQ, fn); writeQ = r.q; return r.p; }
+  var toolQ = Promise.resolve();
+  function enqueueTool(fn) { var r = serial(toolQ, fn); toolQ = r.q; return r.p; }
+
+  function holderOf(actor) { return (actor.kind === "claude" ? "claude:" : "you:") + TAB; }
+  function lockPath(a1) { return "locks/" + hash((sheetCfg ? sheetCfg.id + "|" + sheetCfg.tab : "") ) + "-" + a1; }
+  function claudeOn(a1) {
+    if (turn && turn.cells.has(a1)) return true;
+    return peers.some(function (p) { return !p.sameTab && p.presence && p.presence.ai && Array.isArray(p.presence.ai.cells) && p.presence.ai.cells.indexOf(a1) >= 0; });
+  }
+  function peerEditing(a1) { return peers.some(function (p) { return !p.sameTab && p.presence && p.presence.edit === a1; }); }
+  async function lease(a1, actor, ttl) {
+    var deadline = Date.now() + (actor.kind === "claude" ? 2600 : 1200);
+    for (;;) {
+      var r = await store.acquire(lockPath(a1), { holder: holderOf(actor), ttlMs: ttl || (actor.kind === "claude" ? 30000 : 1500), data: { cell: a1 } });
+      if (r && r.acquired) { if (actor.turn) actor.turn.leases.add(a1); return r; }
+      if (Date.now() > deadline) throw err("busy", actor.kind === "claude"
+        ? "Cell " + a1 + " is being edited by a person right now. Leave it, or read it again and retry shortly."
+        : (claudeOn(a1) ? "Claude is editing " + a1 + ". Try again when it's done." : "Someone else is editing " + a1 + ". Try again in a moment."));
+      await sleep(300);
+    }
+  }
+  function release(cells, actor) {   // no release verb: re-acquire with the shortest TTL
+    return Promise.all(Array.from(cells).map(function (a) { return store.acquire(lockPath(a), { holder: holderOf(actor), ttlMs: 1000 }).catch(function () {}); }));
+  }
+  function evId() { return "e-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6); }
+
+  /* The single write path, for people and Claude alike:
+     optimistic overlay -> per-cell lease -> re-read the target cells -> refuse if any differs
+     from `base` (what the editor saw) -> write only those cells -> one attributed event. */
+  function commitCells(actor, cells, meta) {
+    meta = meta || {};
+    var by = {}; cells.forEach(function (c) { by[parseA1(c.a1).a1] = { a1: parseA1(c.a1).a1, value: cellStr(c.value), base: cellStr(c.base) }; });
+    cells = Object.keys(by).map(function (k) { return by[k]; }).filter(function (c) { return c.value !== c.base; });
+    if (!cells.length) return Promise.resolve({ ok: true, noop: true });
+    if (!mcp || !sheetCfg) return Promise.reject(err("unavailable", "Google Sheets isn't reachable from this view."));
+    if (!store.ok()) return Promise.reject(err("unavailable", "The shared log isn't available here."));
+    cells.forEach(function (c) { overlay.set(c.a1, { value: c.value, actor: actor.kind }); });
+    render();
+    return enqueueWrite(async function () {
+      writing++;
+      try {
+        for (var i = 0; i < cells.length; i++) await lease(cells[i].a1, actor);
+        if (testHook.beforeReread) await testHook.beforeReread(cells);
+        var live = await readCells(cells.map(function (c) { return c.a1; }));
+        var stale = cells.filter(function (c) { return live[c.a1] !== c.base; });
+        if (stale.length) {
+          Object.keys(live).forEach(function (a) { gridSet(a, live[a]); });
+          var se = { actor: actor.kind, by: actor.by || null, op: "stale", label: meta.label || "", cells: stale.map(function (c) { return { a1: c.a1, base: c.base, live: live[c.a1], wanted: c.value }; }), tab: sheetCfg.tab, at: Date.now(), undone: false };
+          if (meta.extra && meta.extra.suggestion) se.suggestion = meta.extra.suggestion;
+          store.set("events/" + evId(), se).catch(function () {});
+          throw err("stale", stale.map(function (c) { return c.a1 + " changed since it was read (now “" + clip(live[c.a1], 40) + "”, expected “" + clip(c.base, 40) + "”)"; }).join("; ") + ". Nothing was written.");
+        }
+        var map = {}; cells.forEach(function (c) { map[c.a1] = c.value; });
+        try { await writeCells(map); }
+        catch (e) { e.message = sheetErrText(e) + (/server_unavailable|upstream_error|cancelled/.test(e.code) ? " The write may or may not have landed; the grid re-reads to check." : ""); throw e; }
+        cells.forEach(function (c) { gridSet(c.a1, c.value); });
+        lastWriteAt = Date.now();
+        var id = evId();
+        var ev = Object.assign({ actor: actor.kind, by: actor.by || null, op: meta.op || "edit", label: clip(meta.label || "", 200), cells: cells.map(function (c) { return { a1: c.a1, before: c.base, after: c.value }; }), tab: sheetCfg.tab, at: Date.now(), undone: false }, meta.extra || {});
+        await store.set("events/" + id, ev);
+        return { ok: true, event: id, cells: cells.map(function (c) { return { cell: c.a1, value: c.value }; }) };
+      } finally {
+        cells.forEach(function (c) { var o = overlay.get(c.a1); if (o && o.value === c.value) overlay.delete(c.a1); });
+        writing--; writeEpoch++;
+        render();
+        if (!actor.turn) release(cells.map(function (c) { return c.a1; }), actor);   // a Claude turn keeps its leases until the turn ends
+        setTimeout(pollNow, 400);   // refresh after every write (and after a refusal)
+      }
+    });
+  }
+  function humanActor() { return { kind: "human", by: myId }; }
+
+  /* ---------- undo (per actor) ---------- */
+  function undoLast(kind) {
+    var target = null;
+    for (var i = 0; i < events.length; i++) {
+      var e = events[i];
+      if (e.actor !== kind || e.undone || !/^(edit|batch|accept)$/.test(e.op) || !Array.isArray(e.cells) || !e.cells.length) continue;
+      if (kind === "human" && e.by !== myId) continue;
+      target = e; break;
+    }
+    if (!target) return Promise.reject(err("nothing", kind === "claude" ? "Claude has no change left to undo." : "You have no change left to undo."));
+    var inv = target.cells.map(function (c) { return { a1: c.a1, value: c.before, base: c.after }; });
+    return commitCells(humanActor(), inv, { op: "undo", label: "undid " + (kind === "claude" ? "Claude's" : "their") + " change to " + target.cells.map(function (c) { return c.a1; }).join(", "), extra: { undoOf: target.id, undoActor: kind } })
+      .catch(function (e) { if (e && e.code === "stale") e.message = "Can't undo cleanly: " + e.message; throw e; })
+      .then(function (r) { return store.update("events/" + target.id, { undone: true }).then(function () { return r; }); });
+  }
+
+  /* ---------- suggestions ----------
+     suggestions/<id> = { by, source: "page" | "claude-code", at, status: "pending", summary,
+                          cells: [{a1, value, base}] }   // base = the value the suggester read
+     Accept writes through commitCells, so a cell that changed since `base` refuses the whole
+     suggestion and marks it stale. External agents may write only to suggestions/. */
+  var SOURCES = { "claude-code": "Claude Code", "page": "Claude" };
+  function sourceName(s) { return SOURCES[s && s.source] || "An agent"; }
+  function validateSuggestion(s) {
+    if (!s || typeof s !== "object" || !SOURCES[s.source]) throw err("invalid", "Unknown suggestion source.");
+    if (s.status !== "pending") throw err("invalid", "Suggestion is " + clip(s.status, 20) + ", not pending.");
+    if (!Array.isArray(s.cells) || !s.cells.length || s.cells.length > 50) throw err("invalid", "cells must be 1–50 entries.");
+    s.cells.forEach(function (c) { if (!c || typeof c.value !== "string" || typeof c.base !== "string") throw err("invalid", "Each cell needs value and base (the value you read)."); parseA1(c.a1); });
+  }
+  function ghostMap() {
+    var m = new Map(), list = suggestions.slice();
+    if (turn && turn.suggested.length) list.push({ id: "draft", source: "page", status: "pending", cells: turn.suggested });
+    list.forEach(function (s) {
+      try { validateSuggestion(s); } catch (e) { return; }
+      s.cells.forEach(function (c) { m.set(parseA1(c.a1).a1, { value: c.value, base: c.base, sid: s.id, who: sourceName(s) }); });
+    });
+    return m;
+  }
+  async function acceptSuggestion(s) {
+    validateSuggestion(s);
+    var res;
+    try {
+      res = await commitCells({ kind: "claude", by: s.by || null }, s.cells, { op: "accept", label: s.summary || "", extra: { suggestion: s.id, acceptedBy: myId, source: s.source } });
+    } catch (e) {
+      if (e && e.code === "stale") await store.update("suggestions/" + s.id, { status: "stale", staleReason: clip(errText(e), 300), decidedBy: myId, decidedAt: Date.now() }).catch(function () {});
+      throw e;
+    }
+    await store.update("suggestions/" + s.id, { status: "accepted", decidedBy: myId, decidedAt: Date.now() });
+    return res;
+  }
+  async function rejectSuggestion(s) {
+    await store.update("suggestions/" + s.id, { status: "rejected", decidedBy: myId, decidedAt: Date.now() });
+    await store.set("events/" + evId(), { actor: "human", by: myId, op: "reject", label: s.summary || "", cells: (s.cells || []).map(function (c) { return { a1: c.a1, before: c.base, after: c.value }; }), at: Date.now(), undone: false, suggestion: s.id, source: s.source });
+  }
+
+  /* ================= describe ================= */
+  function cellsText(cs, n) {
+    n = n || 4; cs = cs || [];
+    return cs.slice(0, n).map(function (c) { return c.a1 + " “" + clip(c.before, 24) + "” → “" + clip(c.after, 24) + "”"; }).join(", ") + (cs.length > n ? " +" + (cs.length - n) + " more" : "");
+  }
+  function who(e) { return e.actor === "claude" ? "Claude" : e.actor === "sheets" ? "Google Sheets" : (e.by && e.by === myId ? "you" : "a teammate"); }
+  function describeEvent(e) {
+    if (e.op === "sheets") return "edited in Sheets: " + cellsText(e.cells);
+    if (e.op === "stale") return "write refused (stale), by " + who(e) + ": " + (e.cells || []).map(function (c) { return c.a1 + " is “" + clip(c.live, 24) + "”, expected “" + clip(c.base, 24) + "”"; }).join("; ");
+    if (e.op === "reject") return who(e) + " rejected " + (e.source === "claude-code" ? "Claude Code" : "Claude") + "'s suggestion: " + cellsText(e.cells);
+    if (e.op === "undo") return who(e) + " " + (e.label || "undid a change") + ": " + cellsText(e.cells);
+    if (e.op === "accept") return (e.source === "claude-code" ? "Claude Code" : "Claude") + " (accepted by " + (e.acceptedBy === myId ? "you" : "a teammate") + ") set " + cellsText(e.cells);
+    return who(e) + " set " + cellsText(e.cells);
+  }
+
+  /* ================= render ================= */
+  var tds = [];
+  function buildGrid() {
+    var t = $("grid"); t.textContent = "";
+    var cg = document.createElement("colgroup");
+    var rh = document.createElement("col"); rh.className = "rh"; cg.appendChild(rh);
+    for (var c = 0; c < COLS; c++) { var col = document.createElement("col"); col.className = "c" + (c === 1 || c === 2 ? " wide" : ""); cg.appendChild(col); }
+    t.appendChild(cg);
+    var th = document.createElement("thead"), hr = document.createElement("tr");
+    var corner = document.createElement("th"); corner.scope = "col"; hr.appendChild(corner);
+    for (c = 0; c < COLS; c++) { var h = document.createElement("th"); h.scope = "col"; h.textContent = colL(c); hr.appendChild(h); }
+    th.appendChild(hr); t.appendChild(th);
+    var tb = document.createElement("tbody");
+    for (var r = 0; r < ROWS; r++) {
+      var tr = document.createElement("tr"); if (r === 0) tr.className = "hdr";
+      var rn = document.createElement("th"); rn.scope = "row"; rn.textContent = String(r + 1); tr.appendChild(rn);
+      tds[r] = [];
+      for (c = 0; c < COLS; c++) {
+        var td = document.createElement("td"); td.tabIndex = 0; td.dataset.a1 = A1(r, c);
+        td.addEventListener("click", onCellClick); td.addEventListener("keydown", onCellKey);
+        tr.appendChild(td); tds[r][c] = td;
+      }
+      tb.appendChild(tr);
+    }
+    t.appendChild(tb);
+  }
+  function lastActorMap() {
+    var m = new Map();
+    for (var i = events.length - 1; i >= 0; i--) { var e = events[i]; if (!/^(edit|batch|accept|undo|sheets)$/.test(e.op) || !Array.isArray(e.cells)) continue; e.cells.forEach(function (c) { m.set(c.a1, e.actor); }); }
+    return m;
+  }
+  function render() {
+    var gh = ghostMap(), la = lastActorMap(), now = Date.now();
+    for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) {
+      var td = tds[r][c], a = A1(r, c);
+      if (editing && editing.a1 === a) continue;
+      var o = overlay.get(a), g = gh.get(a), ai = claudeOn(a), pe = peerEditing(a), act = la.get(a);
+      var cls = [];
+      if (act) cls.push("by-" + act);
+      if (o) cls.push("pending");
+      if (g) cls.push("ghost");
+      if (ai) cls.push("ai"); else if (pe) cls.push("peer");
+      if ((flash.get(a) || 0) > now) cls.push("flash");
+      var cn = cls.join(" "), v = o ? o.value : grid[r][c];
+      var sig = cn + "\u0001" + v + "\u0001" + (g ? g.value : "") + "\u0001" + ai + pe;
+      if (td.dataset.sig === sig) continue;
+      td.dataset.sig = sig; td.className = cn; td.textContent = "";
+      if (g) {
+        var old = document.createElement("span"); old.className = "old"; old.textContent = v; td.appendChild(old);
+        var nw = document.createElement("span"); nw.className = "new"; nw.textContent = g.value || "(empty)"; td.appendChild(nw);
+        td.title = a + ": " + g.who + " suggests “" + clip(g.value, 200) + "”";
+      } else {
+        td.textContent = v;
+        td.title = a + (v ? ": " + clip(v, 300) : "") + (act ? " · last changed by " + (act === "claude" ? "Claude" : act === "sheets" ? "an edit in Google Sheets" : "a person") : "");
+      }
+      if (ai || pe) { var tag = document.createElement("span"); tag.className = "tag"; tag.textContent = ai ? "Claude" : "editing"; td.appendChild(tag); }
+    }
+    renderSugbar(gh);
+  }
+  function renderSugbar() {
+    var bar = $("sugbar"); bar.textContent = "";
+    var draft = turn && turn.suggested.length;
+    if (!suggestions.length && !draft) { bar.hidden = true; return; }
+    bar.hidden = false;
+    if (draft) { var d = document.createElement("div"); d.className = "sgrow"; var p0 = document.createElement("p"); p0.className = "list"; p0.textContent = "Claude is drafting suggestions for " + turn.suggested.map(function (c) { return c.a1; }).join(", ") + "…"; d.appendChild(p0); bar.appendChild(d); }
+    suggestions.forEach(function (s) {
+      var row = document.createElement("div"); row.className = "sgrow";
+      var b = document.createElement("b"); b.textContent = sourceName(s) + " suggests";
+      var p = document.createElement("p"); p.className = "list";
+      if (s.summary) p.appendChild(document.createTextNode(clip(s.summary, 140) + " · "));
+      (s.cells || []).slice(0, 6).forEach(function (c, i) {
+        if (i) p.appendChild(document.createTextNode(", "));
+        var code = document.createElement("code"); code.textContent = c.a1; p.appendChild(code);
+        p.appendChild(document.createTextNode(" “" + clip(c.base, 20) + "” → “" + clip(c.value, 30) + "”"));
+      });
+      if ((s.cells || []).length > 6) p.appendChild(document.createTextNode(" +" + (s.cells.length - 6) + " more"));
+      var acc = document.createElement("button"); acc.type = "button"; acc.className = "claude"; acc.textContent = "Accept"; acc.dataset.sid = s.id;
+      var rej = document.createElement("button"); rej.type = "button"; rej.textContent = "Reject"; rej.dataset.sid = s.id;
+      acc.onclick = function () { acc.disabled = rej.disabled = true; acceptSuggestion(s).catch(function (e) { toast(errText(e)); acc.disabled = rej.disabled = false; }); };
+      rej.onclick = function () { acc.disabled = rej.disabled = true; rejectSuggestion(s).catch(function (e) { toast(errText(e)); acc.disabled = rej.disabled = false; }); };
+      row.appendChild(b); row.appendChild(p); row.appendChild(acc); row.appendChild(rej);
+      bar.appendChild(row);
+    });
+  }
+
+  /* ---------- human cell editing ---------- */
+  function onCellClick(ev) { var a = ev.currentTarget.dataset.a1; if (!editing || editing.a1 !== a) startEdit(a); }
+  function onCellKey(ev) { if ((ev.key === "Enter" || ev.key === "F2") && !editing) { ev.preventDefault(); startEdit(ev.currentTarget.dataset.a1); } }
+  function canEdit() {
+    if (!store.ok()) return "The shared log isn't available here, so edits can't be attributed.";
+    if (!mcp || !sheetCfg) return "Connect a Google Sheet first.";
+    if (!gridLoaded) return "The sheet hasn't loaded yet.";
+    return null;
+  }
+  function startEdit(a1) {
+    if (editing) finishEdit(true);
+    var why = canEdit(); if (why) { toast(why); return; }
+    if (overlay.has(a1)) { toast(a1 + " is still saving."); return; }
+    if (claudeOn(a1)) { toast("Claude is editing " + a1 + ". Try again when it's done."); return; }
+    var p = parseA1(a1), td = tds[p.r][p.c];
+    editing = { a1: a1, base: gridGet(a1), value: gridGet(a1), renew: null, held: false };
+    var my = editing;
+    td.className = "editing"; td.dataset.sig = ""; td.textContent = "";
+    var inp = document.createElement("input"); inp.id = "cell-input"; inp.value = editing.value; inp.setAttribute("aria-label", "Edit " + a1);
+    inp.addEventListener("input", function () { my.value = inp.value; });
+    inp.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); finishEdit(true, "down"); }
+      else if (e.key === "Escape") { e.preventDefault(); finishEdit(false); }
+      else if (e.key === "Tab") { e.preventDefault(); finishEdit(true, e.shiftKey ? "left" : "right"); }
+    });
+    inp.addEventListener("blur", function () { setTimeout(function () { if (editing === my) finishEdit(true); }, 0); });
+    td.appendChild(inp); inp.focus(); inp.select();
+    if (room) room.presence({ edit: a1 }).catch(function () {});
+    // hold this cell's lease while typing, so Claude can't write it underneath you
+    lease(a1, humanActor(), 5000).then(function () {
+      if (editing !== my) { release([a1], humanActor()); return; }
+      my.held = true;
+      my.renew = setInterval(function () { store.acquire(lockPath(a1), { holder: holderOf(humanActor()), ttlMs: 5000, data: { cell: a1 } }).catch(function () {}); }, 2500);
+    }, function (e) { if (editing === my) { finishEdit(false); toast(errText(e)); } });
+  }
+  function finishEdit(save, move) {
+    var e = editing; if (!e) return;
+    editing = null; clearInterval(e.renew);
+    if (room) room.presence({ edit: null }).catch(function () {});
+    var p = parseA1(e.a1), td = tds[p.r][p.c]; td.dataset.sig = "";
+    render();
+    if (save && e.value !== e.base) commitCells(humanActor(), [{ a1: e.a1, value: e.value, base: e.base }], { op: "edit" }).catch(function (x) { toast(errText(x)); });
+    else release([e.a1], humanActor());
+    if (move) {
+      var r = p.r + (move === "down" ? 1 : 0), c = p.c + (move === "right" ? 1 : move === "left" ? -1 : 0);
+      if (r < ROWS && c >= 0 && c < COLS) tds[r][c].focus();
+    } else td.focus({ preventScroll: true });
+  }
+
+  /* ================= presence ================= */
+  function setAi(state, cells, note) {
+    var list = cells ? Array.from(cells) : [];
+    var s = state === "idle" ? "Claude is idle." : (list.length ? "Claude " + (note || "editing") + " " + list.slice(0, 6).join(", ") + (list.length > 6 ? "…" : "") : "Claude is " + (note || "thinking") + "…");
+    $("status").textContent = s; $("status").className = "status" + (state === "idle" ? "" : " working");
+    if (room) room.presence({ ai: state === "idle" ? null : { s: state, cells: list.slice(0, 50), note: note || "" } }).catch(function () {});
+  }
+  var names = {};
+  function drawHere() {
+    var box = $("here");
+    var ids = peers.map(function (p) { return p.by || (p.presence && p.presence.uid); }).filter(Boolean);
+    function draw() {
+      box.textContent = "";
+      peers.forEach(function (p) {
+        var ch = document.createElement("span"); ch.className = "chip" + (p.kind === "agent" ? " claude" : "");
+        var dot = document.createElement("span"); dot.className = "dot";
+        var nm = document.createElement("span"), id = p.by || (p.presence && p.presence.uid);
+        nm.textContent = p.kind === "agent" ? "Claude Code session" : (p.sameTab ? "you" : (names[id] || "Someone") + (p.isMe ? " (your other tab)" : ""));
+        if (p.presence && p.presence.ai) nm.textContent += " · Claude working";
+        if (p.presence && p.presence.edit && !p.sameTab) nm.textContent += " · in " + clip(p.presence.edit, 4);
+        ch.appendChild(dot); ch.appendChild(nm); box.appendChild(ch);
+      });
+    }
+    draw();
+    if (user && ids.length) user.profiles(ids).then(function (ps) { ids.forEach(function (i) { names[i] = (ps[i] && ps[i].name) || ""; }); draw(); }).catch(function () {});
+  }
+
+  /* ================= Claude ================= */
+  function beginTurn(m) { turn = { id: newId("t"), mode: m, leases: new Set(), cells: new Set(), suggested: [], reads: {}, since: lastTurnAt, summary: "" }; setAi("working", null, "reading the sheet"); return turn; }
+  async function endTurn(t, summary) {
+    t = t || turn; if (!t) return null;
+    var sid = null;
+    try {
+      await release(t.leases, { kind: "claude" });
+      if (t.suggested.length) {
+        sid = newId("s");
+        await store.set("suggestions/" + sid, { by: myId, source: "page", at: Date.now(), status: "pending", cells: copy(t.suggested), summary: clip(summary || t.summary || "", 140), turn: t.id });
+      }
+    } finally {
+      if (turn === t) turn = null;
+      lastTurnAt = Date.now();
+      setAi("idle"); render();
+    }
+    return sid;
+  }
+  function claudeActor() { return { kind: "claude", by: myId, turn: turn }; }
+  function normCells(raw) {
+    if (!Array.isArray(raw) || !raw.length) throw err("invalid", "cells must be a non-empty array of {cell, value}.");
+    if (raw.length > 50) throw err("invalid", "At most 50 cells per call.");
+    var by = {};
+    raw.forEach(function (x) {
+      if (!x || typeof x !== "object") throw err("invalid", "Each entry is {cell, value}.");
+      var p = parseA1(x.cell || x.a1), v = cellStr(x.value);
+      if (v.length > 5000) throw err("invalid", "Cell values are at most 5000 characters.");
+      if (/^[=+\-@]/.test(v) && !/^-?\d/.test(v)) throw err("invalid", "Formulas aren't allowed; write plain values (" + p.a1 + ").");
+      by[p.a1] = v;
+    });
+    return Object.keys(by).map(function (a) {
+      var base = Object.prototype.hasOwnProperty.call(turn.reads, a) ? turn.reads[a] : gridGet(a);
+      return { a1: a, value: by[a], base: base };
+    }).filter(function (c) { return c.value !== c.base; });
+  }
+  async function claudeIntent(raw, summary, forceSuggest) {
+    if (!turn) throw err("invalid", "No turn in progress.");
+    var list = normCells(raw);
+    if (!list.length) return { ok: true, noop: true, note: "Those cells already hold those values." };
+    if (summary) turn.summary = summary;
+    var suggest = forceSuggest || turn.mode === "suggest" || list.length > DIRECT_MAX;
+    list.forEach(function (c) { turn.cells.add(c.a1); });
+    setAi("working", list.map(function (c) { return c.a1; }), suggest ? "drafting a suggestion for" : "editing");
+    render();
+    if (suggest) {
+      list.forEach(function (c) { turn.suggested = turn.suggested.filter(function (x) { return x.a1 !== c.a1; }); turn.suggested.push(c); });
+      render();
+      var why = forceSuggest ? "Suggested" : turn.mode === "suggest" ? "Suggest mode" : "More than " + DIRECT_MAX + " cells";
+      return { ok: true, suggested: true, cells: list.map(function (c) { return c.a1; }), note: why + ": shown as ghost values for the user to accept or reject. Do not repeat it." };
+    }
+    var res = await commitCells(claudeActor(), list, { op: list.length > 1 ? "batch" : "edit", label: summary || "" });
+    list.forEach(function (c) { turn.reads[c.a1] = c.value; });
+    return { ok: true, applied: true, cells: res.cells || [] };
+  }
+  function tool(name, description, props, required, fn) {
+    return { name: name, description: description, inputSchema: { type: "object", properties: props, required: required || [] },
+      execute: function (input) { return enqueueTool(function () { return fn(input || {}); }); } };
+  }
+  var cellsProp = { type: "array", items: { type: "object", properties: { cell: { type: "string", description: "A1 address, e.g. B4" }, value: { type: "string" } }, required: ["cell", "value"] } };
+  var TOOLS = [
+    tool("read_range", "Read current values straight from Google Sheets (includes everyone's latest edits). range is A1 notation inside " + RANGE + ", e.g. 'A1:D6' or 'C3'. Returns rows of strings; '' is an empty cell. Read before editing cells you haven't seen this turn.", { range: { type: "string" } }, ["range"], async function (i) {
+      var b = parseRange(i.range), vals = await sheetRead(qTab(sheetCfg.tab) + "!" + boxA1(b)), out = [];
+      for (var r = b.r0; r <= b.r1; r++) { var row = []; for (var c = b.c0; c <= b.c1; c++) { var v = cellStr((vals[r - b.r0] || [])[c - b.c0]); row.push(v); if (turn) turn.reads[A1(r, c)] = v; } out.push(row); }
+      return { range: boxA1(b), firstRow: b.r0 + 1, firstColumn: colL(b.c0), values: out };
+    }),
+    tool("set_cells", "Write plain values to cells, as one attributed change. In Direct mode up to " + DIRECT_MAX + " cells apply at once; more, or anything in Suggest mode, becomes a suggestion for the user. A cell someone changed since you read it is refused: read it again and decide.", { cells: cellsProp, summary: { type: "string", description: "short description of the change" } }, ["cells"], function (i) {
+      return claudeIntent(i.cells, i.summary, false);
+    }),
+    tool("suggest_cells", "Propose values as dashed ghost cells; nothing is written until the user accepts. Use for anything the user should review.", { cells: cellsProp, summary: { type: "string" } }, ["cells"], function (i) {
+      return claudeIntent(i.cells, i.summary, true);
+    })
+  ];
+  var RULES = "You co-edit a Google Sheet with people who edit it at the same time, in this page and directly in Google Sheets. The visible range is " + RANGE + "; row 1 holds headers.\n" +
+    "Rules:\n- Change cells only with set_cells or suggest_cells; never claim a change a tool didn't confirm.\n- Tool results are the truth. If a cell is busy or changed since you read it, read it again and adapt; never fight the person.\n- Write plain values, no formulas.\n- Group related cells into one call with a short summary.\n- Call tools one at a time and wait for each result.\n- If a result says 'suggested', it waits for the user's OK: don't repeat it.\n- Reply in one to three short plain sentences saying which cells you changed or suggested.";
+  function gridSummary() {
+    var lines = [];
+    for (var r = 0; r < ROWS; r++) {
+      var parts = [];
+      for (var c = 0; c < COLS; c++) if (grid[r][c] !== "") parts.push(A1(r, c) + "=" + JSON.stringify(clip(grid[r][c], 80)));
+      if (parts.length) lines.push(parts.join(" | "));
+    }
+    return lines.length ? lines.join("\n") : "(the range is empty)";
+  }
+  function changesSince(t) {
+    var out = events.filter(function (e) { return e.at > t; }).slice(0, 30).reverse().map(function (e) { return "- " + describeEvent(e); });
+    return out.length ? out.join("\n") : "- nothing";
+  }
+  var history = [], ctrl = null;
+  function addLog(cls, text) { var d = document.createElement("div"); d.className = cls; d.textContent = text; $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight; return d; }
+  async function send() {
+    var q = $("in").value.trim(); if (!q || !sample || turn) return;
+    var why = canEdit(); if (why) { toast(why); return; }
+    $("in").value = ""; autosize(); addLog("msg user", q);
+    var t = beginTurn(mode);
+    var ctx = "Mode: " + (mode === "suggest" ? "SUGGEST (every change waits for the user's OK)" : "DIRECT (up to " + DIRECT_MAX + " cells apply at once; more wait for the user's OK)") +
+      "\nSheet tab “" + sheetCfg.tab + "”, non-empty cells (" + RANGE + "):\n" + gridSummary() + "\nChanges by anyone since your last turn:\n" + changesSince(t.since);
+    var turns = history.slice(-6); while (turns.length && turns[0].role !== "user") turns.shift();
+    var msgs = [{ role: "user", content: RULES }].concat(turns).concat([{ role: "user", content: ctx + "\n\nUser: " + q }]);
+    var bot = addLog("msg bot", "Thinking…");
+    ctrl = new AbortController(); $("send").disabled = true; $("stop").hidden = false;
+    var text = "";
+    try {
+      var r = await sample(msgs, { tools: TOOLS, modelTier: "quick", signal: ctrl.signal, cache: false, onText: function (u) { bot.textContent = u.text; } });
+      text = r.text || "Done.";
+    } catch (e) {
+      text = e && e.text ? e.text : "";
+      if (!text) { bot.classList.add("err"); bot.textContent = e && e.code === "not_granted" ? "Claude isn't allowed on this page for you." : e && e.code === "rate_limited" ? "Rate limited. Try again in a minute." : e && e.code === "cancelled" ? "Stopped." : "Couldn't finish: " + errText(e); }
+    } finally {
+      var sid = await endTurn(t, t.summary || q).catch(function () { return null; });
+      if (text) { bot.textContent = text + (sid ? "\n(Suggestion waiting above the grid.)" : ""); history.push({ role: "user", content: q }); history.push({ role: "assistant", content: text }); }
+      $("send").disabled = false; $("stop").hidden = true;
+    }
+  }
+  $("stop").onclick = function () { if (ctrl) ctrl.abort(); };
+  $("sayf").addEventListener("submit", function (ev) { ev.preventDefault(); send(); });
+  function autosize() { var t = $("in"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+  $("in").addEventListener("input", autosize);
+  $("in").addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); send(); } });
+  ["Move T-02 to Review", "Suggest clearer notes for every task", "Add a task T-06 for the beta survey"].forEach(function (s) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = s; b.onclick = function () { $("in").value = s; send(); }; $("sugg").appendChild(b);
+  });
+  function setMode(m) { mode = m; try { localStorage.setItem("sc-mode", m); } catch (e) {} $("m-direct").setAttribute("aria-pressed", String(m === "direct")); $("m-suggest").setAttribute("aria-pressed", String(m === "suggest")); }
+  $("m-direct").onclick = function () { setMode("direct"); };
+  $("m-suggest").onclick = function () { setMode("suggest"); };
+  setMode(mode);
+  $("undo-me").onclick = function () { undoLast("human").catch(function (e) { toast(errText(e)); }); };
+  $("undo-ai").onclick = function () { undoLast("claude").catch(function (e) { toast(errText(e)); }); };
+
+  /* ================= self-test =================
+     Runs against the real sheet in H47:H50 (outside the demo data), then restores them. */
+  var TEST_CELLS = ["H47", "H48", "H49", "H50"];
+  function tcall(name, input) { var t = TOOLS.filter(function (x) { return x.name === name; })[0]; return Promise.resolve(t.execute(input, {})); }
+  async function waitFor(fn, ms) { var end = Date.now() + (ms || 6000); while (Date.now() < end) { if (fn()) return true; await sleep(150); } return !!fn(); }
+  async function liveCell(a1) { return (await readCells([a1]))[a1]; }
+  async function rawSet(a1, v) { var m = {}; m[a1] = v; await writeCells(m); }   // bypasses the page: stands in for a hand edit in Google Sheets
+  async function selfTest() {
+    var out = [], t0 = Date.now(), saved = null, savedMode = mode, stamp = Date.now().toString(36).slice(-4);
+    function log(s) { out.push(s); $("testout").textContent = out.join("\n"); }
+    function check(name, ok, detail) { log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : "")); return ok; }
+    function evFor(pred) { return events.filter(pred)[0]; }
+    try {
+      log("start " + new Date().toLocaleTimeString() + " · cells " + TEST_CELLS.join(", "));
+      var why = canEdit(); if (why) throw err("unavailable", why);
+      saved = await readCells(TEST_CELLS);
+      await rawSet("H47", ""); await rawSet("H48", ""); await rawSet("H49", ""); await rawSet("H50", "");
+      TEST_CELLS.forEach(function (a) { gridSet(a, ""); }); render();
+
+      // 1 human edit
+      var v1 = "[test] human " + stamp;
+      var r1 = await commitCells(humanActor(), [{ a1: "H48", value: v1, base: "" }], { op: "edit", label: "[test]" });
+      check("1 human edit written to the sheet", (await liveCell("H48")) === v1, "H48 = " + (await liveCell("H48")));
+      await waitFor(function () { return events.some(function (e) { return e.id === r1.event; }); });
+      var e1 = evFor(function (e) { return e.id === r1.event; });
+      check("1 attributed event (actor human, you)", e1 && e1.actor === "human" && e1.by === myId);
+
+      // 2 Claude direct edit, with its marker showing
+      setMode("direct"); beginTurn("direct");
+      var v2 = "[test] claude " + stamp, seenMarker = false;
+      var p2 = tcall("set_cells", { cells: [{ cell: "H49", value: v2 }], summary: "[test] direct" });
+      await waitFor(function () { var td = tds[48][7]; seenMarker = seenMarker || (td.classList.contains("ai") && /Claude/.test(td.textContent)); return seenMarker; }, 3000);
+      var r2 = await p2;
+      check("2 Claude direct edit applied", r2.applied && (await liveCell("H49")) === v2, JSON.stringify(r2.cells));
+      check("2 Claude marker shown on H49 while editing", seenMarker, $("status").textContent);
+
+      // 3 lease: a human edit on the cell Claude holds is refused
+      var busy = null; try { await commitCells(humanActor(), [{ a1: "H49", value: "[test] overlap", base: v2 }], { label: "[test]" }); } catch (e) { busy = e; }
+      check("3 human edit on Claude's leased cell refused", busy && busy.code === "busy", busy ? busy.message : "it went through");
+      check("3 sheet still holds Claude's value", (await liveCell("H49")) === v2);
+      await endTurn(null, "[test] direct");
+
+      // 4 undo Claude's edit
+      await waitFor(function () { return events.some(function (e) { return e.actor === "claude" && e.cells && e.cells[0] && e.cells[0].a1 === "H49" && !e.undone; }); });
+      var target = evFor(function (e) { return e.actor === "claude" && e.cells && e.cells[0] && e.cells[0].a1 === "H49" && !e.undone; });
+      await undoLast("claude");
+      check("4 undo Claude's: H49 back to empty", (await liveCell("H49")) === "");
+      await waitFor(function () { var x = evFor(function (e) { return e.id === target.id; }); return x && x.undone; });
+      check("4 original marked undone, undo attributed to you", events.some(function (e) { return e.op === "undo" && e.undoOf === target.id && e.actor === "human"; }) && evFor(function (e) { return e.id === target.id; }).undone);
+
+      // 5 suggestion accepted
+      beginTurn("suggest");
+      var v5 = "[test] accept " + stamp;
+      var r5 = await tcall("suggest_cells", { cells: [{ cell: "H50", value: v5 }], summary: "[test] accept me" });
+      check("5 suggestion writes nothing yet", r5.suggested && (await liveCell("H50")) === "");
+      var sid5 = await endTurn(null, "[test] accept me");
+      await waitFor(function () { return suggestions.some(function (s) { return s.id === sid5; }); });
+      check("5 ghost value rendered on H50", tds[49][7].classList.contains("ghost"));
+      await acceptSuggestion(suggestions.filter(function (s) { return s.id === sid5; })[0]);
+      check("5 accepted: sheet holds the suggested value", (await liveCell("H50")) === v5);
+      check("5 suggestion marked accepted", ((await store.get("suggestions/" + sid5)).data() || {}).status === "accepted");
+
+      // 6 suggestion rejected
+      beginTurn("suggest");
+      await tcall("suggest_cells", { cells: [{ cell: "H50", value: "[test] REJECT ME" }], summary: "[test] reject me" });
+      var sid6 = await endTurn(null, "[test] reject me");
+      await waitFor(function () { return suggestions.some(function (s) { return s.id === sid6; }); });
+      await rejectSuggestion(suggestions.filter(function (s) { return s.id === sid6; })[0]);
+      await waitFor(function () { return !suggestions.some(function (s) { return s.id === sid6; }); });
+      check("6 rejected: sheet unchanged", (await liveCell("H50")) === v5);
+      check("6 suggestion marked rejected, ghost cleared", ((await store.get("suggestions/" + sid6)).data() || {}).status === "rejected" && !tds[49][7].classList.contains("ghost"));
+
+      // 7 stale write refused: a hand edit lands after the editor read H48 but before the re-read
+      var hand7 = "[test] hand-in-race " + stamp;
+      testHook.beforeReread = async function () { testHook.beforeReread = null; await rawSet("H48", hand7); };
+      var st7 = null; try { await commitCells(humanActor(), [{ a1: "H48", value: "[test] mine " + stamp, base: v1 }], { label: "[test]" }); } catch (e) { st7 = e; }
+      testHook.beforeReread = null;
+      check("7 stale write refused", st7 && st7.code === "stale", st7 ? st7.message : "it went through");
+      check("7 the hand edit survives in the sheet", (await liveCell("H48")) === hand7);
+      check("7 grid shows the live value", gridGet("H48") === hand7);
+
+      // 8 a hand edit in Google Sheets is picked up and logged
+      var hand8 = "[test] typed in Sheets " + stamp;
+      await rawSet("H47", hand8);
+      await pollNow();
+      check("8 grid picked up the hand edit", gridGet("H47") === hand8);
+      var got8 = await waitFor(function () { return events.some(function (e) { return e.op === "sheets" && (e.cells || []).some(function (c) { return c.a1 === "H47" && c.after === hand8; }); }); }, 8000);
+      check("8 logged as “edited in Sheets”", got8);
+
+      // 9 pure checks
+      function bad(fn) { try { fn(); return null; } catch (e) { return e.code; } }
+      check("9 out-of-range cell rejected", bad(function () { parseA1("Z9"); }) === "invalid" && bad(function () { parseA1("A51"); }) === "invalid");
+      check("9 suggestion without base rejected", bad(function () { validateSuggestion({ source: "claude-code", status: "pending", cells: [{ a1: "B2", value: "x" }] }); }) === "invalid");
+    } catch (e) {
+      log("ERROR " + errText(e) + (e && e.code ? " [" + e.code + "]" : ""));
+    } finally {
+      testHook.beforeReread = null;
+      if (turn) await endTurn().catch(function () {});
+      setMode(savedMode);
+      var passed = out.filter(function (l) { return l.indexOf("PASS") === 0; }).length, failed = out.filter(function (l) { return l.indexOf("FAIL") === 0 || l.indexOf("ERROR") === 0; }).length;
+      log("done in " + ((Date.now() - t0) / 1000).toFixed(1) + "s: " + passed + " passed, " + failed + " failed. Restoring " + TEST_CELLS.join(", ") + "…");
+      try { await store.set("tests/last", { at: Date.now(), passed: passed, failed: failed, lines: out.slice(), tab: TAB }); } catch (e) {}
+      try {
+        if (saved) { await writeCells(saved); Object.keys(saved).forEach(function (a) { gridSet(a, saved[a]); }); lastWriteAt = Date.now(); writeEpoch++; }
+        var evs = events.filter(function (e) { return e.at >= t0 && (e.cells || []).length && e.cells.every(function (c) { return TEST_CELLS.indexOf(c.a1) >= 0; }); });
+        for (var j = 0; j < evs.length; j++) { try { await store.del("events/" + evs[j].id); } catch (e) {} }
+        var ss = await store.list("suggestions");
+        for (var k = 0; k < ss.docs.length; k++) { var d = ss.docs[k].data(); if (/\[test\]/.test(d.summary || "")) await store.del("suggestions/" + ss.docs[k].id); }
+        log("restored and cleaned up.");
+      } catch (e) { log("cleanup incomplete: " + errText(e)); }
+      render();
+    }
+  }
+  $("selftest").onclick = function () { if (turn) return; $("selftest").disabled = true; selfTest().then(function () { $("selftest").disabled = false; }); };
+
+  /* ================= boot ================= */
+  buildGrid(); render();
+  function sheetIdFrom(v) { var m = String(v || "").match(/\/d\/([A-Za-z0-9_-]{20,80})/); if (m) return m[1]; v = String(v || "").trim(); return /^[A-Za-z0-9_-]{20,80}$/.test(v) ? v : null; }
+  function sheetSay(t, bad) { $("sheet-st").textContent = t; $("sheet-st").className = "st" + (bad ? " bad" : ""); }
+  function ago(t) { var s = Math.round((Date.now() - t) / 1000); return s < 5 ? "just now" : s < 90 ? s + " s ago" : Math.round(s / 60) + " min ago"; }
+  function drawSheetbar() {
+    if (sheetCfg && document.activeElement !== $("sheet-id")) $("sheet-id").value = sheetCfg.id;
+    if (sheetCfg && document.activeElement !== $("sheet-tab")) $("sheet-tab").value = sheetCfg.tab;
+    $("sheet-refresh").disabled = !sheetCfg || !mcp;
+    if (!mcp) { lamp("l-sheet", "off", "sheet · unavailable"); sheetSay("Google Sheets isn't reachable from this view (connectors are per viewer, and only on claude.ai).", true); return; }
+    if (!sheetCfg) { lamp("l-sheet", "wait", "sheet · not linked"); sheetSay("Not connected. Paste a sheet link and press Connect."); return; }
+    if (readErr) { lamp("l-sheet", "off", "sheet · " + readErr.code); sheetSay(sheetErrText(readErr), true); return; }
+    if (!gridLoaded) { lamp("l-sheet", "wait", "sheet · loading"); sheetSay("Reading tab “" + sheetCfg.tab + "”…"); return; }
+    lamp("l-sheet", "live", "sheet · live");
+    sheetSay("Tab “" + sheetCfg.tab + "” · " + RANGE + " · read " + ago(lastReadAt) + " · checks Google Sheets every 30 s and after each write.");
+  }
+  setInterval(drawSheetbar, 5000);
+  $("sheet-save").onclick = function () {
+    var id = sheetIdFrom($("sheet-id").value), tab = $("sheet-tab").value.trim() || "Sheet1";
+    if (!id) { sheetSay("That doesn't look like a Google Sheet link or ID.", true); return; }
+    if (!/^[^\[\]*?:\/\\]{1,60}$/.test(tab)) { sheetSay("That tab name isn't valid.", true); return; }
+    store.set("config/sheet", { id: id, tab: tab, by: myId, at: Date.now() }).catch(function (e) { sheetSay(errText(e), true); });
+  };
+  $("sheet-refresh").onclick = function () { $("sheet-refresh").disabled = true; pollNow().then(function () { drawSheetbar(); }); };
+
+  Promise.all([useCap("db"), useCap("user"), useCap("mcp")]).then(async function (r) {
+    store.attach(r[0]); user = r[1]; mcp = r[2];
+    if (user) { try { var me = await user.me(); myId = me.id; myColor = me.color || myColor; } catch (e) {} }
+    drawSheetbar();
+    if (!store.ok()) { lamp("l-db", "off", "log · unavailable"); sheetSay("Sign in on claude.ai to co-edit: edits need the shared log for leases and attribution.", true); return; }
+    var t = setTimeout(function () { if (!eventsLoaded) lamp("l-db", "off", "log · not reachable yet"); }, 10000);
+    store.watch("events", { orderBy: ["at", "desc"], limit: 300 }, function (s) {
+      if (!s.metadata.fromCache) { clearTimeout(t); lamp("l-db", "live", "log · live"); }
+      events = s.docs.map(function (d) { var x = Object.assign({}, d.data()); x.id = d.id; return x; });
+      var fresh = events.filter(function (e) { return !seenEvents.has(e.id); }).reverse();
+      fresh.forEach(function (e) {
+        seenEvents.add(e.id);
+        if (eventsLoaded || events.indexOf(e) < 12) {
+          var cls = "ev" + (e.actor === "claude" ? " c" : e.actor === "sheets" ? " s" : "") + (e.op === "stale" ? " x" : "") + (e.undone ? " undone" : "");
+          addLog(cls, describeEvent(e)).dataset.ev = e.id;
+        }
+      });
+      events.forEach(function (e) { if (e.undone) { var el = $("log").querySelector('[data-ev="' + e.id + '"]'); if (el) el.classList.add("undone"); } });
+      if (!eventsLoaded) { lastTurnAt = events[0] ? events[0].at : 0; eventsLoaded = true; if (gridLoaded) setTimeout(checkDrift, 2500); }
+      render();
+    }, function (e) { clearTimeout(t); lamp("l-db", "off", "log · " + e.code); });
+    store.watch("config", null, function (s) {
+      var d = s.docs.filter(function (x) { return x.id === "sheet"; })[0], v = d ? d.data() : null;
+      var next = v && typeof v.id === "string" && /^[A-Za-z0-9_-]{20,80}$/.test(v.id) ? { id: v.id, tab: typeof v.tab === "string" && /^[^\[\]*?:\/\\]{1,60}$/.test(v.tab) ? v.tab : "Sheet1" } : null;
+      var changed = JSON.stringify(next) !== JSON.stringify(sheetCfg);
+      sheetCfg = next;
+      if (changed) { stopWatch(); grid = blankGrid(); gridLoaded = false; readErr = null; render(); if (sheetCfg) pollNow(); }
+      drawSheetbar();
+    }, function () {});
+    store.watch("suggestions", { where: ["status", "==", "pending"] }, function (s) {
+      suggestions = s.docs.map(function (d) { var x = Object.assign({}, d.data()); x.id = d.id; x.cells = copy(x.cells || []); return x; }).filter(function (x) { try { validateSuggestion(x); return true; } catch (e) { return false; } });
+      render();
+    }, function () {});
+  });
+  useCap("room").then(function (r) {
+    room = r;
+    if (!room) { lamp("l-room", "off", "room · solo"); return; }
+    room.onConnection(function (c) { lamp("l-room", c ? "live" : "wait", c ? "room · live" : "room · connecting"); }, function () { lamp("l-room", "off", "room · solo"); });
+    Promise.resolve().then(async function () { var id = user ? await user.id() : null; room.presence({ uid: id, edit: null, ai: null }).catch(function () {}); });
+    var sig0 = "";
+    room.onPeers(function (ch) {
+      peers = ch.peers.slice();
+      var sig = peers.map(function (p) { return p.peer + ":" + JSON.stringify(p.presence && p.presence.ai ? p.presence.ai.cells : null) + ":" + (p.presence && p.presence.edit || ""); }).join("|");
+      if (ch.joined.length || ch.left.length || sig !== sig0) { sig0 = sig; drawHere(); render(); }
+    }, function () {});
+  });
+  useCap("sample").then(function (s) {
+    if (!s) { lamp("l-ai", "off", "claude · unavailable"); $("send").disabled = true; return; }
+    sample = s; lamp("l-ai", "live", "claude · ready");
+  });
+})();
+</script>

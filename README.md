@@ -415,6 +415,40 @@ CPU-only Python can't give it.
   reading-level gate a kid-facing game would need; that's a separate, stricter piece of future work.
   Not pushed live yet — tested locally only, same review-before-ship pattern `speech-input` went
   through first.
+- **screen-nano** — `webcam-nano`'s sibling for `getDisplayMedia` instead of `getUserMedia`: pick an
+  interval (5-60s), Gemini Nano describes the current screen once per interval, same stateless
+  session-per-frame pattern as every other Nano capture page here. Built specifically to test a
+  privacy architecture, not just add a feature: the captured frame is drawn to canvas, sent straight
+  into `describeFrame`, and never referenced again — only the returned text is added to the log, so
+  the raw screen image never persists anywhere past the single tick that produced it (a preview
+  thumbnail is shown live for user feedback, then overwritten by the next tick, never logged).
+  Ships a "Background reality check" panel stating the real platform limits plainly rather than
+  implying this runs covertly: capture survives the *tab* being backgrounded (switch to another app —
+  each log entry is stamped with whether the tab was hidden or visible at capture time, so this is
+  checkable, not asserted) but not the tab or browser closing, there is no service-worker path since
+  `getDisplayMedia`/`getUserMedia` only exist in a document context, and Chrome's own persistent
+  sharing indicator cannot be suppressed by page code — deliberate, so covert capture isn't possible.
+  Each log entry also reports real elapsed wall-clock time since the previous tick, specifically so a
+  visitor can see for themselves whether backgrounding causes Chrome's timer throttling to drift the
+  interval, rather than taking a claim about that on faith.
+  Verified end to end with Playwright, stubbing both `LanguageModel` (real Chromium has no Prompt API)
+  and `getDisplayMedia` (headless has no real screen to share — stubbed with a `canvas.captureStream()`
+  fake source instead): capability check reports correctly, start attaches the fake stream, exactly
+  one `create()`/`destroy()` pair per completed tick, a simulated `visibilitychange` to hidden
+  correctly tags the *next* tick (not one already queued) as "tab was hidden," and the browser-
+  initiated stop path works correctly. That last one caught a real test-methodology bug worth noting:
+  `MediaStreamTrack.stop()` does **not** fire `ended` per spec (confirmed against MDN) — only an
+  external termination does, e.g. Chrome's own "Stop sharing" bar — so the test had to dispatch a real
+  `ended` event to exercise that path rather than calling `.stop()` and expecting it to fire on its
+  own; the page's own `ended` listener was correct throughout, only the test's simulation was
+  initially wrong. **Update: tested live on real Chrome, macOS Screen Recording permission granted.**
+  Mechanically it worked — permission flow, capture loop, and timing all behaved as built — but real
+  Gemini Nano's per-frame screen descriptions weren't good: noticeably worse than the same model
+  describing a webcam frame in `webcam-nano`. Plausible reason, not confirmed: a screen full of dense
+  UI/text is a much harder scene to summarize than a simple physical scene, and Nano's small-model
+  limits (already flagged as "not that brilliant" for code debugging in `pyodide-nb`) show up harder
+  here. **Parked as of 2026-09-06** — mechanism proven, output quality not good enough to build on
+  further right now.
 
 ## Considered, not built
 
